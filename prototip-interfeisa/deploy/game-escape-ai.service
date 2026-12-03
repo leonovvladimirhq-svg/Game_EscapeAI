@@ -1,0 +1,18 @@
+[Unit]
+Description=Game Escape AI desktop prototype
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/game-escape-ai
+ExecStart=/usr/bin/python3 -u /opt/game-escape-ai/app.py --port 8765
+Restart=on-failure
+RestartSec=2s
+DynamicUser=yes
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+
+[Install]
+WantedBy=multi-user.target

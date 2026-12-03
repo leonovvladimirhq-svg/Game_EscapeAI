@@ -1,0 +1,15 @@
+135.136.178.177 {
+	tls {
+		issuer acme https://acme-v02.api.letsencrypt.org/directory {
+			profile shortlived
+		}
+	}
+
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+	}
+
+	log
+	reverse_proxy 127.0.0.1:8765
+}

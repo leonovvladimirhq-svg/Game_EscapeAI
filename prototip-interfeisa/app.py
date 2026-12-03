@@ -1,0 +1,261 @@
+"""Локальный прототип рабочего стола игры. Нужен только Python 3."""
+
+import argparse
+from dataclasses import dataclass
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import urlsplit
+import webbrowser
+
+
+ROOT = Path(__file__).resolve().parent
+ASSETS = {
+    "/desktop.css": ("desktop.css", "text/css"),
+    "/desktop.js": ("desktop.js", "text/javascript"),
+}
+
+
+@dataclass(frozen=True)
+class Window:
+    key: str
+    title: str
+    icon: str
+    body: str
+    initially_open: bool = False
+
+
+def tabs(group, items, *, vertical=False):
+    """Собрать переключатель и области, которые ему соответствуют."""
+    buttons = []
+    panels = []
+    for index, (label, body) in enumerate(items):
+        tab_id = f"{group}-{index}"
+        selected = index == 0
+        buttons.append(
+            f'<button type="button" id="tab-{tab_id}" role="tab" '
+            f'aria-controls="panel-{tab_id}" aria-selected="{str(selected).lower()}" '
+            f'tabindex="{0 if selected else -1}">{label}</button>'
+        )
+        panels.append(
+            f'<div id="panel-{tab_id}" class="tab-panel" role="tabpanel" '
+            f'aria-labelledby="tab-{tab_id}" tabindex="0"'
+            f'{"" if selected else " hidden"}>{body}</div>'
+        )
+    orientation = "vertical" if vertical else "horizontal"
+    return (
+        f'<div class="tabs tabs--{orientation}">'
+        f'<div class="tab-list" role="tablist" aria-label="Подразделы" '
+        f'aria-orientation="{orientation}">{"".join(buttons)}</div>'
+        f'<div class="tab-panels">{"".join(panels)}</div></div>'
+    )
+
+
+def channel(title, detail):
+    return f"""
+        <div class="channel-head">
+          <strong><span aria-hidden="true">#</span> {title}</strong>
+        </div>
+        <div class="empty-state">
+          <span class="empty-icon" aria-hidden="true">···</span>
+          <h3>Сообщений пока нет</h3>
+          <p>{detail}</p>
+        </div>
+    """
+
+
+WINDOWS = (
+    Window(
+        "channels", "Каналы", "#",
+        tabs("channels", (
+            ("Общий", channel("Общий", "Здесь появится переписка участников.")),
+            ("Объявления", channel("Объявления", "Здесь появятся сообщения ведущего.")),
+            ("Архив", channel("Архив", "Здесь появятся сохранённые сообщения.")),
+        ), vertical=True),
+        initially_open=True,
+    ),
+    Window(
+        "evidence", "Улики", "◇",
+        tabs("evidence", (
+            ("Все улики", '<p class="quiet-note">Пока нет сохранённых улик.</p>'),
+            ("Фотографии", '<p class="quiet-note">Здесь появятся фотографии для проверки.</p>'),
+        )),
+        initially_open=True,
+    ),
+    Window(
+        "journal", "Журнал", "≡",
+        """
+        <ol class="timeline" aria-label="Записи журнала">
+          <li><span class="timeline-time">00:00</span><span>Рабочий стол открыт</span></li>
+          <li data-discovery-entry hidden>
+            <span class="timeline-time">Находка</span><span>Пасхалка найдена</span>
+          </li>
+        </ol>
+        """,
+        initially_open=True,
+    ),
+    Window(
+        "notes", "Лист дела", "▤",
+        """
+        <div class="simple-body">
+          <label for="case-notes">Заметки</label>
+          <textarea id="case-notes" rows="5"
+            placeholder="Что стоит проверить?"></textarea>
+        </div>
+        """,
+    ),
+    Window(
+        "shop", "Магазин", "◈",
+        '<div class="simple-body"><p>Робот-торговец будет доступен между игровыми днями.</p></div>',
+    ),
+    Window(
+        "help", "Помощь", "?",
+        """
+        <div class="simple-body">
+          <ul class="instructions">
+            <li>Кнопки внизу открывают разделы рабочего стола.</li>
+            <li>Нажми «−», чтобы свернуть окно. Верни его той же кнопкой внизу.</li>
+            <li class="wide-help">Окно можно передвинуть за верхнюю полоску или развернуть кнопкой «□».</li>
+            <li>Кнопка «Показать стол» сворачивает все открытые окна.</li>
+          </ul>
+        </div>
+        """,
+    ),
+)
+
+
+def render_window(window):
+    hidden = "" if window.initially_open else " hidden"
+    return f"""
+        <section class="window window--{window.key}" data-window="{window.key}"
+                 id="window-{window.key}" aria-labelledby="title-{window.key}"
+                 tabindex="-1"{hidden}>
+          <header class="window-bar">
+            <span class="window-icon" aria-hidden="true">{window.icon}</span>
+            <h2 id="title-{window.key}">{window.title}</h2>
+            <div class="window-controls">
+              <button type="button" data-action="minimize" title="Свернуть"
+                      aria-label="Свернуть окно «{window.title}»">−</button>
+              <button type="button" data-action="maximize" title="Развернуть"
+                      aria-label="Развернуть окно «{window.title}»"
+                      aria-pressed="false">□</button>
+              <button type="button" data-action="close" title="Закрыть"
+                      aria-label="Закрыть окно «{window.title}»">×</button>
+            </div>
+          </header>
+          <div class="window-content">{window.body}</div>
+        </section>
+    """
+
+
+def render_dock_button(window):
+    return f"""
+        <button type="button" class="dock-button dock-button--{window.key}"
+                data-launch="{window.key}" aria-controls="window-{window.key}"
+                aria-pressed="false">
+          <span class="dock-icon" aria-hidden="true">{window.icon}</span>
+          <span>{window.title}</span>
+        </button>
+    """
+
+
+def render_desktop():
+    windows = "".join(render_window(window) for window in WINDOWS)
+    dock = "".join(render_dock_button(window) for window in WINDOWS)
+    return f"""<!doctype html>
+    <html lang="ru">
+    <head>
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width, initial-scale=1">
+      <meta name="theme-color" content="#101a22">
+      <title>Побег ИИ — рабочий стол</title>
+      <link rel="icon" href="data:,">
+      <link rel="stylesheet" href="/desktop.css">
+      <script src="/desktop.js" defer></script>
+    </head>
+    <body>
+      <div class="desktop">
+        <header class="topbar">
+          <div class="brand">
+            <span class="brand-mark" aria-hidden="true"><i></i></span>
+            <span>Побег <b>ИИ</b></span>
+          </div>
+          <div class="topbar-meta">
+            <span class="day">День 1 <span>из 3</span></span>
+            <span class="clock"><span class="clock-label">До конца дня</span> <b>50:00</b></span>
+          </div>
+        </header>
+        <main class="workspace" id="desktop">
+          <div class="desktop-art" aria-hidden="true">
+            <div class="orbit"><i></i><i></i><i></i></div>
+          </div>
+          <div class="workspace-title">
+            <p>Поиск ИИ в каналах</p>
+            <h1>Рабочий стол</h1>
+          </div>
+          <button type="button" class="discovery" data-discovery hidden>
+            <span aria-hidden="true">✦</span><span>Открыть находку</span>
+          </button>
+          {windows}
+          <div class="toast" role="status" hidden></div>
+          <noscript>Включи JavaScript в браузере, чтобы управлять окнами.</noscript>
+        </main>
+        <nav class="dock" aria-label="Разделы рабочего стола">
+          <button type="button" class="show-desktop" aria-pressed="false"
+                  title="Показать стол">
+            <span class="desktop-icon" aria-hidden="true"></span>
+            <span class="show-desktop-label">Показать стол</span>
+          </button>
+          <div class="dock-apps">{dock}</div>
+        </nav>
+      </div>
+    </body>
+    </html>
+    """
+
+
+class DesktopHandler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.serve_resource()
+
+    def do_HEAD(self):
+        self.serve_resource(send_body=False)
+
+    def serve_resource(self, send_body=True):
+        path = urlsplit(self.path).path
+        if path == "/":
+            content, media_type = render_desktop().encode("utf-8"), "text/html"
+        elif path in ASSETS:
+            asset, media_type = ASSETS[path]
+            content = (ROOT / asset).read_bytes()
+        else:
+            self.send_error(404)
+            return
+
+        self.send_response(200)
+        self.send_header("Content-Type", f"{media_type}; charset=utf-8")
+        self.send_header("Content-Length", str(len(content)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        if send_body:
+            self.wfile.write(content)
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Запустить рабочий стол «Побега ИИ».")
+    parser.add_argument("--port", type=int, default=8765, help="Порт локального сервера.")
+    parser.add_argument("--open", action="store_true", help="Открыть игру в браузере.")
+    options = parser.parse_args()
+
+    with ThreadingHTTPServer(("127.0.0.1", options.port), DesktopHandler) as server:
+        url = f"http://127.0.0.1:{server.server_port}/"
+        print(f"Прототип запущен: {url}", flush=True)
+        if options.open:
+            webbrowser.open(url)
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            pass
+
+
+if __name__ == "__main__":
+    main()
