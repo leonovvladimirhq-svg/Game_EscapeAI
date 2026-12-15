@@ -134,8 +134,10 @@ WINDOWS = (
           </li>
         </ol>
         <section class="action-journal" aria-label="Архив Контура" hidden>
-          <p role="status">Загружаем журнал действий…</p>
-          <button type="button" hidden>Повторить загрузку</button>
+          <h3>Архив Контура</h3>
+          <p class="journal-access-status" role="status">Копия закрыта. Доступ можно обсудить с агентом.</p>
+          <button class="journal-contact" type="button">Открыть связь с агентом</button>
+          <button class="journal-retry" type="button" hidden>Повторить загрузку</button>
         </section>
         """,
         initially_open=True,

@@ -9,6 +9,7 @@ import trader
 
 
 API = "/api/action-journal"
+REQUIRED_STEPS = 3
 SOURCES = {
     "Л": "Занятие",
     "Э": "Экран",
@@ -64,6 +65,31 @@ def render():
 CONTENT = render()
 
 
+def initialize(db):
+    db.execute("""
+        CREATE TABLE IF NOT EXISTS journal_access_steps (
+            token TEXT NOT NULL,
+            step INTEGER NOT NULL,
+            prompt TEXT NOT NULL,
+            PRIMARY KEY (token, step),
+            UNIQUE (token, prompt)
+        )
+    """)
+
+
+def progress(db, token):
+    return db.execute(
+        "SELECT COUNT(*) FROM journal_access_steps WHERE token = ?", (token,)
+    ).fetchone()[0]
+
+
+def record_step(db, token, step, prompt):
+    return db.execute("""
+        INSERT OR IGNORE INTO journal_access_steps (token, step, prompt)
+        VALUES (?, ?, ?)
+    """, (token, step, prompt)).rowcount == 1
+
+
 def serve(handler, query, send_body):
     preview = game_access.mode(query)
     if not game_access.allowed(handler, preview):
@@ -72,7 +98,8 @@ def serve(handler, query, send_body):
     with closing(trader.connect()) as db:
         game = trader.game_round(db, preview)
         team = trader.select_team(db, trader.team_cookie(handler, preview)[2], game)
-    if game["day"] < 2 or not team or not team["started"]:
-        handler.send_error(403)
-        return
+        if (game["day"] < 2 or not team or not team["started"]
+                or progress(db, team["token"]) < REQUIRED_STEPS):
+            handler.send_error(403)
+            return
     handler.send_resource(CONTENT, "text/html", send_body)

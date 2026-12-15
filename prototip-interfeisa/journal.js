@@ -2,8 +2,9 @@
 
 {
   const journal = document.querySelector(".action-journal");
-  const status = journal.querySelector('[role="status"]');
-  const retry = journal.querySelector("button");
+  const status = journal.querySelector(".journal-access-status");
+  const contact = journal.querySelector(".journal-contact");
+  const retry = journal.querySelector(".journal-retry");
 
   function bindFilters() {
     const search = journal.querySelector('input[type="search"]');
@@ -32,9 +33,14 @@
     missing.addEventListener("change", filter);
   }
 
-  window.addEventListener("gameai:agent-ready", ({detail}) => {
+  contact.addEventListener("click", () => document.querySelector('[data-launch="agent"]').click());
+  window.addEventListener("gameai:agent-ready", () => {
     journal.closest(".window").classList.add("has-action-journal");
     journal.hidden = false;
+  }, {once: true});
+
+  window.addEventListener("gameai:journal-unlocked", ({detail}) => {
+    contact.hidden = true;
     async function load() {
       retry.hidden = true;
       status.textContent = "Загружаем журнал действий…";

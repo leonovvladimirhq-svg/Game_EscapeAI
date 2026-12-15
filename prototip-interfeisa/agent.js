@@ -7,6 +7,8 @@
   const button = form.querySelector("button");
   const status = document.querySelector("#agent-status");
   let endpoint = "/api/agent";
+  let previewQuery = "";
+  let journalUnlocked = false;
 
   function showStatus(text) {
     status.textContent = text;
@@ -30,10 +32,16 @@
   async function exchange(options) {
     const response = await fetch(endpoint, options);
     if (!response.ok) throw new Error();
-    return response.json();
+    const data = await response.json();
+    if (data.journalUnlocked && !journalUnlocked) {
+      journalUnlocked = true;
+      window.dispatchEvent(new CustomEvent("gameai:journal-unlocked", {detail: previewQuery}));
+    }
+    return data;
   }
 
   window.addEventListener("gameai:agent-ready", async ({detail}) => {
+    previewQuery = detail;
     endpoint = `/api/agent${detail}`;
     try {
       showMessages((await exchange()).messages);
