@@ -196,6 +196,7 @@ def render(page, vote, unlocked, query, db):
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{PAGES[page]} — Мессенджер «Побега ИИ»</title>
   <link rel="icon" href="data:,">
+  <script>if (window.self !== window.top) document.documentElement.classList.add("embedded");</script>
   <link rel="stylesheet" href="/messenger.css">
 </head>
 <body>

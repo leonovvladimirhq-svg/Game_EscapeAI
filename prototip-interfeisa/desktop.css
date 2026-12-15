@@ -303,6 +303,9 @@ button { color: inherit; cursor: pointer; }
 .window-controls button:hover { color: var(--text); background: #26454e; }
 .window-controls [data-action="close"]:hover { color: #ffd5d1; background: #65373f; }
 .window-content { flex: 1; min-height: 0; overflow: auto; scrollbar-color: #477177 #0e2026; }
+.window--messenger { inset: 5% auto auto 10%; width: min(860px, 85%); height: 90%; }
+.window--messenger .window-content { overflow: hidden; }
+.messenger-frame { display: block; width: 100%; height: 100%; border: 0; }
 
 .tabs--vertical { display: grid; grid-template-columns: minmax(138px, 29%) minmax(0, 1fr); min-height: 100%; }
 .tabs--vertical .tab-list { padding: 16px 9px; background: #10262c; border-right: 1px solid #31545a; }

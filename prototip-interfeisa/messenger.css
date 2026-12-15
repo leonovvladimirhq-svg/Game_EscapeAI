@@ -121,6 +121,9 @@ input[type="radio"] { accent-color: var(--accent); inline-size: 1.15rem; block-s
 table { border-collapse: collapse; width: 100%; margin-bottom: 1rem; font-size: .9rem; }
 th, td { padding: .4rem; border-bottom: 1px solid var(--line); text-align: left; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.embedded .top { display: none; }
+.embedded .layout { min-height: 100vh; max-width: none; margin: 0; padding: 0; }
+.embedded nav, .embedded main { border-radius: 0; }
 
 @media (max-width: 42rem) {
   .layout { grid-template-columns: minmax(0, 1fr); margin: .5rem auto; padding: 0 .5rem; }

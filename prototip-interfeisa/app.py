@@ -72,14 +72,7 @@ WINDOWS = (
     Window(
         "channels", "Каналы", "#",
         tabs("channels", (
-            ("Общий", """
-                <div class="channel-head"><strong>Мессенджер</strong></div>
-                <div class="simple-body">
-                  <p>Проверь посты и фото-улики.</p>
-                  <p><a href="/messenger" target="_blank" rel="noopener">
-                    Открыть мессенджер в новой вкладке</a></p>
-                </div>
-            """),
+            ("Общий", channel("Общий", "Здесь появится переписка участников.")),
             ("Объявления", """
                 <div class="channel-head"><strong>Общие оповещения</strong></div>
                 <p class="quiet-note" id="announcements-empty">Оповещений пока нет.</p>
@@ -88,6 +81,10 @@ WINDOWS = (
             ("Архив", channel("Архив", "Здесь появятся сохранённые сообщения.")),
         ), vertical=True),
         initially_open=True,
+    ),
+    Window(
+        "messenger", "Мессенджер", "▣",
+        '<iframe class="messenger-frame" src="/messenger" title="Чаты мессенджера" loading="lazy"></iframe>',
     ),
     Window(
         "evidence", "Улики", "◇",
