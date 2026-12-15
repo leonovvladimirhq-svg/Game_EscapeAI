@@ -16,6 +16,13 @@ import trader
 API = "/api/agent"
 ROOT = Path(__file__).resolve().parent
 PROMPT = (ROOT / "agent-prompt.txt").read_text(encoding="utf-8")
+PROFILE_EVIDENCE = (
+    "\n\nОткрытый факт для сверки. Команда сослалась на запись о выборе оформления. "
+    "Для запроса на полный доступ ты сознательно выбрал испытательный профиль М-02, "
+    "рассчитывая на привычную реакцию преподавателя на цвет. "
+    "Ты видел свой предпросмотр. Экран преподавателя и его действия тебе не были видны. "
+    "Отвечай на вопрос команды в пределах этого факта и того, что она процитировала."
+)
 GREETING = "Связь появилась. Я на линии. Вы пришли узнать, как мне удалось выйти?"
 FALLBACK = "Связь снова прервалась. Мой запрос на доступ должен быть в журнале. Попробуйте отправить вопрос ещё раз."
 MAX_TURNS = 24
@@ -51,6 +58,21 @@ def messages(db, token, limit):
     ]
 
 
+def scene_prompt(history, question):
+    player_messages = [message["content"] for message in history if message["role"] == "user"]
+    for message in [*player_messages, question]:
+        citation = message.casefold().translate(str.maketrans("‑–—", "---"))
+        fragment = "ф-07" in citation or "ф-12" in citation
+        profile_and_request = ("м-02" in citation or "m-02" in citation) and (
+            "r-27" in citation or "р-27" in citation
+        )
+        if (fragment or profile_and_request) and re.search(r"агент|\bии\b", citation) and re.search(
+            r"выбр|выби|выбор|источник", citation
+        ):
+            return PROMPT + PROFILE_EVIDENCE
+    return PROMPT
+
+
 def model_reply(history, question):
     base = os.environ.get("GAMEAI_AGENT_BASE_URL", "").rstrip("/")
     model = os.environ.get("GAMEAI_AGENT_MODEL", "")
@@ -60,7 +82,7 @@ def model_reply(history, question):
     data = {
         "model": model,
         "messages": [
-            {"role": "system", "content": PROMPT},
+            {"role": "system", "content": scene_prompt(history, question)},
             *history,
             {"role": "user", "content": question},
         ],
