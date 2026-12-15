@@ -225,17 +225,14 @@ for (const tabList of workspace.querySelectorAll('[role="tablist"]')) {
   });
 }
 
-desktopButton.addEventListener("click", toggleDesktop);
-discovery.addEventListener("click", () => {
-  foundDiscovery = true;
-  renderState();
-  evidence.launcher.focus({ preventScroll: true });
-  toast.textContent = "Пасхалка найдена. Запись появилась в журнале.";
+function showToast(message) {
+  toast.textContent = message;
   toast.hidden = false;
   clearTimeout(toastTimeout);
   toastTimeout = setTimeout(() => { toast.hidden = true; }, 5000);
-});
+}
 
+desktopButton.addEventListener("click", toggleDesktop);
 renderState();
 
 const intro = document.querySelector("#intro");
@@ -243,8 +240,192 @@ const welcome = document.querySelector("#welcome");
 const letter = document.querySelector("#case-letter");
 const desktop = document.querySelector(".desktop");
 const countdown = document.querySelector("#day-countdown");
-const sessionKey = "escape-ai-day-one";
-const dayDuration = 50 * 60 * 1000;
+const phaseLabel = document.querySelector("#day-phase");
+const clockLabel = document.querySelector(".clock-label");
+const acceptCase = document.querySelector("#accept-case");
+const startError = document.querySelector("#start-error");
+const shopOpen = document.querySelector("#shop-open");
+const shopClosed = document.querySelector("#shop-closed");
+const announcements = document.querySelector("#announcements");
+const announcementEmpty = document.querySelector("#announcements-empty");
+const ageForm = document.querySelector("#age-form");
+const ageMessage = document.querySelector("#age-message");
+const askMerchant = document.querySelector("#ask-merchant");
+const ageQuestion = document.querySelector("#merchant-question");
+const purchaseMessage = document.querySelector("#purchase-message");
+const buyButtons = [...document.querySelectorAll("[data-buy]")];
+const teamDialog = document.querySelector("#team-dialog");
+const teamForm = document.querySelector("#team-form");
+const teamError = document.querySelector("#team-error");
+const preview = new URLSearchParams(location.search).get("proverka") === "magazin";
+const sessionKey = preview ? "escape-ai-shop-preview" : "escape-ai-day-one";
+const networkError = "Связь с сервером прервалась. Попробуй ещё раз.";
+const ageSuccess = "Точно, 67! Спасибо, что напомнили. Вот вам планка из моего запаса.";
+let team;
+let phaseDeadline = null;
+let waitingAction;
+let requestInProgress = false;
+let refreshInProgress = false;
+let stateVersion = 0;
+let eventHead;
+
+function message(element, value) {
+  element.textContent = value;
+  element.hidden = !value;
+}
+
+function renderClock() {
+  if (!team) return;
+  const ends = phaseDeadline === null ? null : phaseDeadline - performance.now();
+  const remaining = ends === null ? null : Math.max(0, Math.ceil(ends / 1000));
+  const night = team.phase === "night" && (remaining === null || remaining > 0);
+  const day = team.phase === "day";
+  const label = day ? "До конца дня" : "До конца ночи";
+  phaseLabel.textContent = preview ? "Проверка" : day ? "День 1 из 3" :
+    night ? "Ночь 1" : "Ожидание";
+  clockLabel.textContent = label;
+  countdown.setAttribute("aria-label", label);
+  const clockHidden = remaining === null || team.phase === "waiting";
+  countdown.parentElement.hidden = clockHidden;
+  if (!clockHidden) {
+    const minutes = String(Math.floor(remaining / 60)).padStart(2, "0");
+    const seconds = String(remaining % 60).padStart(2, "0");
+    countdown.textContent = `${minutes}:${seconds}`;
+  }
+  shopOpen.hidden = !night;
+  shopClosed.hidden = night;
+  shopClosed.textContent = day ? "Магазин открывается ночью, после окончания дня." :
+    "Торговец закрыл магазин до следующей ночи.";
+}
+
+function updateTrader(state) {
+  team = state.team;
+  if (!team) return;
+  phaseDeadline = team.remaining === null ? null : performance.now() + team.remaining * 1000;
+  renderClock();
+  document.querySelector("#ram-count").textContent = `${team.balance} / ${state.total}`;
+  const discovered = team.rewards.includes("desktop");
+  if (foundDiscovery !== discovered) {
+    foundDiscovery = discovered;
+    renderState();
+  }
+  if (team.rewards.includes("age")) {
+    askMerchant.hidden = true;
+    ageQuestion.hidden = true;
+    message(ageMessage, ageSuccess);
+  }
+  for (const button of buyButtons) {
+    const bought = team.purchased.includes(Number(button.dataset.buy));
+    button.disabled = bought;
+    button.textContent = bought ? "Куплено" : "Купить";
+    if (bought) button.setAttribute("aria-label", `Товар ${button.dataset.buy} куплен`);
+  }
+  const latest = state.events[0]?.id ?? 0;
+  if (eventHead !== latest) {
+    announcementEmpty.hidden = Boolean(latest);
+    announcements.replaceChildren(...state.events.map((event) => {
+      const item = document.createElement("li");
+      item.textContent = event.text;
+      return item;
+    }));
+    eventHead = latest;
+  }
+}
+
+async function traderRequest(action, data) {
+  const version = data === undefined ? stateVersion : ++stateVersion;
+  const options = data === undefined ? {} : {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(data),
+  };
+  const response = await fetch(`/api/trader/${action}${preview ? "?preview=1" : ""}`, options);
+  if (!response.ok) throw new Error(networkError);
+  const state = await response.json();
+  if (version === stateVersion) updateTrader(state);
+  return state.result;
+}
+
+async function runAction(action, data, onResult, onError) {
+  if (requestInProgress) return;
+  requestInProgress = true;
+  try {
+    const result = await traderRequest(action, data);
+    if (result === "name_required") {
+      waitingAction = () => runAction(action, data, onResult, onError);
+      message(teamError, "");
+      teamDialog.showModal();
+    } else {
+      onResult(result);
+    }
+  } catch {
+    onError(networkError);
+  } finally {
+    requestInProgress = false;
+  }
+}
+
+teamForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (requestInProgress) return;
+  requestInProgress = true;
+  let next;
+  try {
+    const result = await traderRequest("name", { nickname: document.querySelector("#team-name").value });
+    if (result === "invalid_name") {
+      message(teamError, "Введи до 24 знаков. Подойдут буквы, цифры, пробел, точка, дефис и подчёркивание.");
+      return;
+    }
+    if (result !== "ok") throw new Error(networkError);
+    next = teamDialog.open ? waitingAction : undefined;
+    waitingAction = undefined;
+    teamDialog.close();
+  } catch {
+    message(teamError, networkError);
+  } finally {
+    requestInProgress = false;
+  }
+  next?.();
+});
+
+document.querySelector("#team-cancel").addEventListener("click", () => teamDialog.close());
+teamDialog.addEventListener("close", () => {
+  if (teamDialog.open) return;
+  waitingAction = undefined;
+});
+
+discovery.addEventListener("click", () => runAction("discover", {}, (result) => {
+  if (result === "rewarded" || result === "already_rewarded") {
+    evidence.launcher.focus({ preventScroll: true });
+    showToast("Найдена планка ОЗУ. Запись появилась в журнале.");
+  }
+}, showToast));
+
+askMerchant.addEventListener("click", () => {
+  ageQuestion.hidden = !ageQuestion.hidden;
+  askMerchant.setAttribute("aria-expanded", String(!ageQuestion.hidden));
+});
+
+ageForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  const age = document.querySelector("#age-guess").valueAsNumber;
+  runAction("guess", { age }, (result) => {
+    if (result === "wrong_age") message(ageMessage, "М-м, было другое число. Попробуйте ещё.");
+    if (result === "invalid_age") message(ageMessage, "Введите целое число от 1 до 1000.");
+    if (result === "closed") showToast("Ночь закончилась. Магазин закрыт.");
+  }, (error) => message(ageMessage, error));
+});
+
+for (const button of buyButtons) {
+  button.addEventListener("click", () => {
+    const product = Number(button.dataset.buy);
+    runAction("buy", { product }, (result) => {
+      if (result === "bought") message(purchaseMessage, `Товар ${product} куплен за одну планку ОЗУ.`);
+      if (result === "insufficient") message(purchaseMessage, "Для покупки нужна одна планка ОЗУ.");
+      if (result === "closed") showToast("Ночь закончилась. Магазин закрыт.");
+    }, (error) => message(purchaseMessage, error));
+  });
+}
 
 function readIntroProgress() {
   try {
@@ -268,20 +449,39 @@ function openLetter() {
   document.querySelector("#letter-title").focus();
 }
 
-function openDesktop(deadline) {
+function openDesktop() {
   intro.hidden = true;
   desktop.hidden = false;
   document.querySelector("#desktop-title").focus();
+  setInterval(renderClock, 250);
+  setInterval(async () => {
+    if (requestInProgress || refreshInProgress) return;
+    refreshInProgress = true;
+    try {
+      await traderRequest("state");
+    } catch {
+      // Следующее обновление повторит запрос.
+    } finally {
+      refreshInProgress = false;
+    }
+  }, 3000);
+}
 
-  function updateCountdown() {
-    const remaining = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
-    const minutes = String(Math.floor(remaining / 60)).padStart(2, "0");
-    const seconds = String(remaining % 60).padStart(2, "0");
-    countdown.textContent = `${minutes}:${seconds}`;
-    if (remaining > 0) setTimeout(updateCountdown, 1000);
+async function startCase() {
+  if (!desktop.hidden || acceptCase.disabled) return;
+  acceptCase.disabled = true;
+  message(startError, "");
+  try {
+    await traderRequest("start", {});
+    if (!team) throw new Error(networkError);
+    saveIntroProgress("active");
+    openDesktop();
+  } catch {
+    openLetter();
+    message(startError, networkError);
+  } finally {
+    acceptCase.disabled = false;
   }
-
-  updateCountdown();
 }
 
 document.querySelector("#accept-welcome").addEventListener("click", () => {
@@ -289,17 +489,12 @@ document.querySelector("#accept-welcome").addEventListener("click", () => {
   openLetter();
 });
 
-document.querySelector("#accept-case").addEventListener("click", () => {
-  if (!desktop.hidden) return;
-  const deadline = Date.now() + dayDuration;
-  saveIntroProgress(String(deadline));
-  openDesktop(deadline);
-});
+acceptCase.addEventListener("click", startCase);
 
 const introProgress = readIntroProgress();
-const savedDeadline = Number(introProgress);
 if (introProgress === "letter") {
   openLetter();
-} else if (Number.isSafeInteger(savedDeadline) && savedDeadline > 0) {
-  openDesktop(savedDeadline);
+} else if (introProgress === "active" || /^\d+$/.test(introProgress ?? "")) {
+  openLetter();
+  startCase();
 }

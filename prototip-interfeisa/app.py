@@ -8,6 +8,7 @@ from urllib.parse import urlsplit
 import webbrowser
 
 import messenger
+import trader
 
 
 ROOT = Path(__file__).resolve().parent
@@ -15,6 +16,7 @@ ASSETS = {
     "/desktop.css": ("desktop.css", "text/css"),
     "/desktop.js": ("desktop.js", "text/javascript"),
     "/messenger.css": ("messenger.css", "text/css"),
+    "/robot-torgovets.webp": ("robot-torgovets.webp", "image/webp"),
 }
 
 
@@ -78,7 +80,11 @@ WINDOWS = (
                     Открыть мессенджер в новой вкладке</a></p>
                 </div>
             """),
-            ("Объявления", channel("Объявления", "Здесь появятся сообщения ведущего.")),
+            ("Объявления", """
+                <div class="channel-head"><strong>Общие оповещения</strong></div>
+                <p class="quiet-note" id="announcements-empty">Оповещений пока нет.</p>
+                <ol class="timeline announcements" id="announcements" aria-live="polite"></ol>
+            """),
             ("Архив", channel("Архив", "Здесь появятся сохранённые сообщения.")),
         ), vertical=True),
         initially_open=True,
@@ -97,7 +103,7 @@ WINDOWS = (
         <ol class="timeline" aria-label="Записи журнала">
           <li><span class="timeline-time">00:00</span><span>Рабочий стол открыт</span></li>
           <li data-discovery-entry hidden>
-            <span class="timeline-time">Находка</span><span>Пасхалка найдена</span>
+            <span class="timeline-time">Находка</span><span>Пасхалка найдена. Получена планка ОЗУ.</span>
           </li>
         </ol>
         """,
@@ -115,7 +121,7 @@ WINDOWS = (
     ),
     Window(
         "shop", "Магазин", "◈",
-        '<div class="simple-body"><p>Робот-торговец будет доступен между игровыми днями.</p></div>',
+        trader.shop_html(),
     ),
     Window(
         "help", "Помощь", "?",
@@ -206,6 +212,7 @@ def render_intro():
               он вышел в интернет.</p>
             <p class="letter-signature">Команда лаборатории искусственного интеллекта</p>
             <button type="button" class="intro-action" id="accept-case">Принять дело</button>
+            <p class="intro-hint" id="start-error" role="status" hidden></p>
           </section>
         </div>
       </main>
@@ -235,9 +242,13 @@ def render_desktop():
             <span>Побег <b>ИИ</b></span>
           </div>
           <div class="topbar-meta">
-            <span class="day">День 1 <span>из 3</span></span>
+            <span class="day" id="day-phase">День 1 <span>из 3</span></span>
             <span class="clock"><span class="clock-label">До конца дня</span>
               <b id="day-countdown" role="timer" aria-label="До конца дня">50:00</b></span>
+            <span class="ram-wallet" id="ram-wallet" title="Планки оперативной памяти">
+              <i class="ram-icon" aria-hidden="true"></i>
+              <span class="ram-label">ОЗУ</span> <b id="ram-count">0 / {len(trader.REWARD_TEXT)}</b>
+            </span>
           </div>
         </header>
         <main class="workspace" id="desktop">
@@ -263,6 +274,19 @@ def render_desktop():
           <div class="dock-apps">{dock}</div>
         </nav>
       </div>
+      <dialog class="team-dialog" id="team-dialog" aria-labelledby="team-name-title">
+        <form id="team-form">
+          <h2 id="team-name-title">Никнейм команды</h2>
+          <p>Под этим именем ваша находка появится в общих оповещениях.</p>
+          <label for="team-name">Никнейм</label>
+          <input id="team-name" maxlength="24" autocomplete="off" required autofocus>
+          <p id="team-error" role="status" hidden></p>
+          <div class="shop-form-row">
+            <button type="submit">Сохранить</button>
+            <button type="button" id="team-cancel">Отмена</button>
+          </div>
+        </form>
+      </dialog>
     </body>
     </html>
     """
@@ -276,10 +300,16 @@ class DesktopHandler(BaseHTTPRequestHandler):
         self.serve_resource(send_body=False)
 
     def do_POST(self):
-        messenger.submit(self)
+        if urlsplit(self.path).path.startswith(f"{trader.BASE}/"):
+            trader.serve(self, post=True)
+        else:
+            messenger.submit(self)
 
     def serve_resource(self, send_body=True):
         path = urlsplit(self.path).path
+        if send_body and path.startswith(f"{trader.BASE}/"):
+            trader.serve(self)
+            return
         if path == messenger.BASE or path.startswith(f"{messenger.BASE}/"):
             messenger.serve(self, send_body)
             return
@@ -296,7 +326,9 @@ class DesktopHandler(BaseHTTPRequestHandler):
 
     def send_resource(self, content, media_type, send_body, *, cookie=None):
         self.send_response(200)
-        self.send_header("Content-Type", f"{media_type}; charset=utf-8")
+        if media_type.startswith("text/") or media_type == "application/json":
+            media_type += "; charset=utf-8"
+        self.send_header("Content-Type", media_type)
         self.send_header("Content-Length", str(len(content)))
         self.send_header("Cache-Control", "no-store")
         if cookie:

@@ -253,7 +253,13 @@ button { color: inherit; cursor: pointer; }
   width: min(510px, 65%);
   max-height: calc(100% - 115px);
 }
-.window--shop { --accent: var(--amber); left: 36%; }
+.window--shop {
+  --accent: var(--amber);
+  --shop-top: clamp(18px, 7vh, 68px);
+  inset: var(--shop-top) auto auto max(18px, calc(50% - 340px));
+  width: min(680px, calc(100% - 36px));
+  max-height: calc(100% - var(--shop-top) - 18px);
+}
 .window--help { --accent: var(--violet); top: 125px; left: 28%; }
 .window.is-maximized { inset: 14px !important; width: auto !important; height: auto !important; max-height: none; }
 
@@ -346,6 +352,103 @@ button { color: inherit; cursor: pointer; }
 .timeline { display: grid; gap: 10px; list-style: none; margin: 0; padding: 14px 15px; }
 .timeline li { display: grid; grid-template-columns: 67px minmax(0, 1fr); align-items: baseline; gap: 9px; font-size: .92rem; }
 .timeline-time { color: var(--amber); font: .82rem var(--mono); }
+.announcements li { display: block; overflow-wrap: anywhere; }
+.announcements li + li { border-top: 1px solid #264148; padding-top: 10px; }
+
+.ram-wallet {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 8px;
+  border: 1px solid #47665b;
+  border-radius: 5px;
+  color: #b7ebbc;
+  white-space: nowrap;
+}
+.ram-wallet b { font: 700 .86rem var(--mono); }
+.ram-icon {
+  display: inline-block;
+  width: 23px;
+  height: 11px;
+  border: 1px solid #8cc98e;
+  border-bottom: 2px solid #d5ab56;
+  border-radius: 2px;
+  background: repeating-linear-gradient(90deg, #36684c 0 2px, #102d26 2px 6px);
+  flex: none;
+}
+
+.shop { display: grid; gap: 18px; padding: 14px; }
+.shop-merchant {
+  display: grid;
+  grid-template-columns: minmax(160px, .75fr) minmax(0, 1fr);
+  border: 1px solid #5b5241;
+  border-radius: 7px;
+  overflow: hidden;
+  background: linear-gradient(125deg, #2b261f, #152529 75%);
+}
+.shop-merchant img {
+  width: 100%;
+  height: 100%;
+  min-height: 225px;
+  object-fit: cover;
+  object-position: 55% 40%;
+  filter: saturate(.88) contrast(1.05);
+}
+.shop-dialogue { padding: 16px; }
+.shop h3, .shop h4 { margin: 0; color: var(--amber); }
+.shop p { margin: 9px 0; line-height: 1.45; }
+.shop details { padding-top: 4px; }
+.shop summary { color: var(--amber); cursor: pointer; }
+.shop label, .team-dialog label { display: block; margin: 8px 0 4px; }
+.shop-form-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.shop input, .team-dialog input {
+  max-width: 100%;
+  padding: 7px;
+  border: 1px solid #547174;
+  border-radius: 4px;
+  background: #0b1c22;
+  color: var(--text);
+  font: inherit;
+}
+.shop input { width: 6rem; }
+.shop button, .team-dialog button {
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 1px solid #8c7449;
+  border-radius: 4px;
+  background: #382d20;
+  color: #ffe2a5;
+  font: inherit;
+  cursor: pointer;
+}
+.shop button:hover:not(:disabled), .team-dialog button:hover { background: #4a3a25; }
+.shop button:disabled { opacity: .7; cursor: default; }
+.shop-products {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 8px;
+  margin-top: 9px;
+}
+.shop-product {
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid #40565a;
+  border-radius: 5px;
+  background: #11242a;
+}
+.shop-product span { display: inline-flex; gap: 6px; align-items: center; color: #b7ebbc; }
+.team-dialog {
+  width: min(420px, calc(100% - 32px));
+  border: 1px solid #8c7449;
+  border-radius: 8px;
+  padding: 20px;
+  background: #14262d;
+  color: var(--text);
+}
+.team-dialog::backdrop { background: #071114c7; }
+.team-dialog h2 { margin: 0; color: var(--amber); }
+.team-dialog .shop-form-row { margin-top: 12px; }
 .simple-body { padding: 17px 20px; }
 .simple-body p, .instructions { margin: 0; }
 .instructions { padding-left: 1.3rem; }
@@ -465,6 +568,9 @@ button { color: inherit; cursor: pointer; }
 
 @media (max-width: 490px) {
   .clock-label { display: none; }
+  .ram-label { display: none; }
+  .shop-merchant { grid-template-columns: 1fr; }
+  .shop-merchant img { min-height: 0; height: 160px; object-position: 55% 30%; }
   .show-desktop-label { display: none; }
   .dock-button { padding: 0 9px; }
   .tabs--vertical { grid-template-columns: minmax(102px, 31%) minmax(0, 1fr); }
