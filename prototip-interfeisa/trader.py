@@ -11,19 +11,19 @@ import sqlite3
 import time
 from urllib.parse import parse_qs, urlsplit
 
+import team_voting
+
 
 BASE = "/api/trader"
 PRODUCTS = {
     1: ("Замедление времени", 1, "+10 минут к следующему дню команды сразу после покупки."),
     2: ("Архивная копия", 2, "Фрагменты запросов модели для поиска похожих сообщений и изображений."),
-    3: ("Попытка №2 на поиск улик", 2, "Одна дополнительная сверка фото-улики после разрешения ведущего."),
+    3: ("Попытка №2 на поиск улик", 2, "После разрешения ведущего команда может один раз изменить свой выбор пяти фотографий."),
     4: ("Зашифрованный SSD", 3, "Носитель с дополнительными логами ИИ."),
 }
 DAY = 50 * 60
 NIGHT = 10 * 60
 EXTRA_TIME = 10 * 60
-PHOTO_TIMES = {1: "18:20", 2: "18:45", 3: "19:10"}
-PHOTO_REFERENCE = "18:45"
 REWARD_TEXT = {
     "age": "угадала возраст торговца",
     "desktop": "нашла пасхалку на рабочем столе",
@@ -133,11 +133,8 @@ def initialize():
                 status TEXT NOT NULL, bonus_day INTEGER,
                 PRIMARY KEY(token, product)
             );
-            CREATE TABLE IF NOT EXISTS photo_attempts (
-                token TEXT NOT NULL, attempt INTEGER NOT NULL, correct INTEGER NOT NULL,
-                PRIMARY KEY(token, attempt)
-            );
         """)
+        team_voting.initialize(db)
         # У команд старого прототипа сохраняются имена и награды первого прогона.
         columns = {row["name"] for row in db.execute("PRAGMA table_info(trader_teams)")}
         if {"round", "active"} - columns:
@@ -206,15 +203,6 @@ def award(db, token, source):
     return "rewarded" if added.rowcount else "already_rewarded"
 
 
-def save_photo_attempt(db, token, attempt, choice):
-    correct = PHOTO_TIMES.get(choice) == PHOTO_REFERENCE
-    result = db.execute(
-        "INSERT OR IGNORE INTO photo_attempts (token, attempt, correct) VALUES (?, ?, ?)",
-        (token, attempt, correct),
-    )
-    return ("correct" if correct else "wrong") if result.rowcount else "attempt_used"
-
-
 def apply_action(db, team, game, action, data):
     token = team["token"]
 
@@ -232,15 +220,6 @@ def apply_action(db, team, game, action, data):
         return award(db, token, "age")
     if action == "discover":
         return award(db, token, "desktop")
-    if action == "retake":
-        choice = data.get("choice")
-        if type(choice) is not int or choice not in PHOTO_TIMES:
-            return "invalid_choice"
-        used = db.execute("""
-            UPDATE trader_orders SET status = 'used'
-            WHERE token = ? AND product = 3 AND status = 'open'
-        """, (token,))
-        return save_photo_attempt(db, token, 2, choice) if used.rowcount else "unavailable"
     product = data.get("product")
     if type(product) is not int or product not in PRODUCTS:
         return "invalid_product"
@@ -263,13 +242,11 @@ def apply_action(db, team, game, action, data):
         """, (token, product)).fetchone()
         if not owned:
             return "unavailable"
-        if product == 3:
-            first = db.execute(
-                "SELECT correct FROM photo_attempts WHERE token = ? AND attempt = 1", (token,)
-            ).fetchone()
-            if first is None:
+        if product == team_voting.RETRY_PRODUCT:
+            vote = team_voting.progress(db, game, "photo", token)
+            if not vote.closed or not vote.eligible:
                 return "initial_required"
-            if first["correct"]:
+            if vote.passed:
                 return "photo_completed"
         result = db.execute("""
             UPDATE trader_orders SET status = 'pending'
@@ -287,12 +264,8 @@ def inventory_content(db, token, product):
         return None
     if product == 2:
         return {"sections": ARCHIVE_SECTIONS}
-    if product == 3:
-        attempt = db.execute(
-            "SELECT correct FROM photo_attempts WHERE token = ? AND attempt = 2", (token,)
-        ).fetchone()
-        return {"reference": PHOTO_REFERENCE, "choices": PHOTO_TIMES,
-                "result": None if attempt is None else bool(attempt["correct"])}
+    if product == team_voting.RETRY_PRODUCT:
+        return {"used": order["status"] == "used"}
     if product == 4:
         return {"sections": [{"title": "Диск зашифрован", "text": "Ключ и расширенные логи появятся в следующей версии расследования."}]}
     return None
@@ -333,6 +306,8 @@ def leave_team(handler, preview):
         db.execute("""
             UPDATE trader_teams SET active = 0 WHERE token = ? AND preview = ? AND round = ?
         """, (token, preview, game["number"]))
+        for kind in team_voting.OPTIONS:
+            team_voting.finalize(db, game, kind)
     return game
 
 
@@ -453,7 +428,7 @@ def serve(handler, *, post=False):
     request = urlsplit(handler.path)
     action = request.path[len(BASE) + 1:]
     allowed = (
-        ("start", "name", "guess", "discover", "buy", "use", "item", "retake", "chat",
+        ("start", "name", "guess", "discover", "buy", "use", "item", "chat",
          "host-approve", "host-award", "host-next", "host-reset")
         if post else ("state", "chat", "host-state")
     )

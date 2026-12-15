@@ -1,28 +1,15 @@
-"""Отдельный мессенджер первого дня и общее демоголосование."""
+"""Мессенджер первого дня и командное голосование."""
 
 from contextlib import closing
 from html import escape
-from http.cookies import CookieError, SimpleCookie
-import json
-import os
-from pathlib import Path
 import re
-import secrets
-import sqlite3
 from urllib.parse import parse_qs, urlencode, urlsplit
 
-import trader
 import photo_gallery
+import team_voting
+import trader
 
 
-POSTS = dict(enumerate(json.loads(
-    Path(__file__).with_name("messenger-posts.json").read_text(encoding="utf-8")
-), start=1))
-AI_POSTS = {number for number, post in POSTS.items() if "correction" in post}
-TOP_SIZE = len(AI_POSTS)
-VOTING_ROUND = "archive-2016"
-PHOTOS = trader.PHOTO_TIMES
-PHOTO_TIME = trader.PHOTO_REFERENCE
 PAGES = {
     "investigation": "Расследование",
     "evidence": "Улики",
@@ -30,56 +17,21 @@ PAGES = {
     "teams": "Чат команд",
 }
 BASE = "/messenger"
+BALLOT_ROUTES = {
+    f"{BASE}/vote": ("post", "investigation"),
+    f"{BASE}/photo": ("photo", "gallery"),
+}
 
 
-def connect():
-    state_dir = os.environ.get("STATE_DIRECTORY")
-    directory = Path(state_dir) if state_dir else Path(__file__).resolve().parent
-    db = sqlite3.connect(directory / "messenger.sqlite3")
-    db.execute("""
-        CREATE TABLE IF NOT EXISTS players (
-            token TEXT PRIMARY KEY,
-            unlocked INTEGER NOT NULL DEFAULT 0
-        )
-    """)
-    db.execute("""
-        CREATE TABLE IF NOT EXISTS messenger_votes (
-            round TEXT NOT NULL,
-            token TEXT NOT NULL,
-            post INTEGER NOT NULL,
-            PRIMARY KEY (round, token)
-        )
-    """)
-    return db
-
-
-def player_token(handler, name):
-    cookies = SimpleCookie()
-    try:
-        cookies.load(handler.headers.get("Cookie", ""))
-    except CookieError:
-        return None
-    cookie = cookies.get(name)
-    if cookie and re.fullmatch(r"[a-f0-9]{32}", cookie.value):
-        return cookie.value
-    return None
-
-
-def page_url(page, preview, **query):
-    if preview:
-        query["preview"] = 1
-    return f"{BASE}/{page}" + (f"?{urlencode(query)}" if query else "")
-
-
-def round_keys(game):
-    if game["number"] == 1 and not game["preview"]:
-        return "messenger_player", VOTING_ROUND
-    scope = f'{game["preview"]}_{game["number"]}'
-    return f"messenger_player_{scope}", f"{VOTING_ROUND}-{scope}"
+def page_url(page, preview):
+    return f"{BASE}/{page}" + ("?preview=1" if preview else "")
 
 
 def redirect(handler, page, notice="", *, preview=False):
-    path = page_url(page, preview, **({"notice": notice} if notice else {}))
+    query = {"notice": notice} if notice else {}
+    if preview:
+        query["preview"] = 1
+    path = f"{BASE}/{page}" + (f"?{urlencode(query)}" if query else "")
     handler.send_response(303)
     handler.send_header("Location", path)
     handler.send_header("Content-Length", "0")
@@ -88,10 +40,11 @@ def redirect(handler, page, notice="", *, preview=False):
 
 def submit(handler):
     request = urlsplit(handler.path)
-    action = request.path
-    if action not in (f"{BASE}/vote", f"{BASE}/photo"):
+    route = BALLOT_ROUTES.get(request.path)
+    if route is None:
         handler.send_error(404)
         return
+    kind, page = route
     preview = int(parse_qs(request.query).get("preview") == ["1"])
     length = handler.headers.get("Content-Length", "")
     if (
@@ -101,156 +54,131 @@ def submit(handler):
         handler.send_error(400)
         return
     form = parse_qs(handler.rfile.read(int(length)).decode("ascii", errors="replace"))
-    choice = form.get("choice", [""])[0]
-    with closing(trader.connect()) as game_db, game_db, closing(connect()) as db, db:
-        game_db.execute("BEGIN IMMEDIATE")
-        game = trader.game_round(game_db, preview)
-        name, voting = round_keys(game)
-        token = player_token(handler, name)
-        if not token:
-            redirect(handler, "evidence" if action.endswith("/photo") else "investigation", preview=preview)
-            return
-        team = trader.select_team(game_db, trader.team_cookie(handler, preview)[2], game)
-        if action.endswith("/vote"):
-            post = next((post for post in POSTS if str(post) == choice), None)
-            if post is None:
-                page, notice = "investigation", "choose-post"
-            else:
-                db.execute("""
-                    INSERT INTO messenger_votes (round, token, post)
-                    SELECT ?, token, ? FROM players WHERE token = ?
-                    ON CONFLICT (round, token) DO NOTHING
-                """, (voting, post, token))
-                page, notice = "investigation", "voted"
-        elif team and team["started"]:
-            photo = next((photo for photo in PHOTOS if str(photo) == choice), None)
-            result = trader.save_photo_attempt(game_db, team["token"], 1, photo) if photo else "invalid_photo"
-            page, notice = ("channel", "unlocked") if result == "correct" else ("evidence", "photo-used")
-        elif any(str(photo) == choice and time == PHOTO_TIME for photo, time in PHOTOS.items()):
-            db.execute("UPDATE players SET unlocked = 1 WHERE token = ?", (token,))
-            page, notice = "channel", "unlocked"
+    with closing(trader.connect()) as db, db:
+        db.execute("BEGIN IMMEDIATE")
+        game = trader.game_round(db, preview)
+        team = trader.select_team(db, trader.team_cookie(handler, preview)[2], game)
+        if not team or not team["started"]:
+            notice = "join"
+        elif form.get("round") != [str(game["number"])]:
+            notice = "round-changed"
         else:
-            page, notice = "evidence", "try-again"
+            notice = team_voting.submit(
+                db, game, kind, team["token"], form.get("choice", []),
+                form.get("attempt", [""])[0],
+            )
     redirect(handler, page, notice, preview=preview)
 
 
-def results_html(db, voting, preview):
-    ranking = db.execute("""
-        SELECT post, COUNT(*) AS votes FROM messenger_votes
-        WHERE round = ? GROUP BY post ORDER BY votes DESC, post ASC
-    """, (voting,)).fetchall()
-    if not ranking:
-        return "<p>Голосов пока нет.</p>"
-    cutoff = ranking[min(len(ranking), TOP_SIZE) - 1][1]
-    leaders = [(post, votes) for post, votes in ranking if votes >= cutoff]
-    matches = sum(post in AI_POSTS for post, _ in leaders)
+def round_status(state, label, reload_url, started):
+    if state.closed:
+        if state.eligible or started:
+            return ""
+        return "<p>Итог общего голосования уже подведён.</p>"
+    if not started:
+        return "<p>Прими дело на рабочем столе, чтобы проголосовать от имени команды.</p>"
+    progress = f"Проголосовали команды: {state.submitted} из {state.total}."
+    if state.selected:
+        return (
+            f'<p role="status" data-waiting-for-votes>Выбор команды сохранён. {progress} '
+            f'Итоги появятся после голосования всех команд.</p><p><a href="{reload_url}">Обновить {label}</a></p>'
+        )
+    return f'<p role="status">{progress}</p>'
+
+
+def results_html(state, kind):
+    posts = kind == "post"
+    heading = "Пост" if posts else "Кадр"
+    show_verdict = posts or state.passed
     rows = []
-    for number, votes in leaders:
-        post = POSTS[number]
-        source = post["source"]
-        verdict = "Пост ИИ" if number in AI_POSTS else "По архивной публикации"
-        correction = escape(post.get("correction", ""))
-        url = escape(source["url"], quote=True)
-        rows.append(f"""
-            <tr><th scope="row">Пост №{number}</th><td>{votes}</td>
-              <td><strong>{verdict}</strong>
-                <small>{correction} <a href="{url}" target="_blank" rel="noopener">Источник</a></small>
-              </td>
-            </tr>
-        """)
+    for number, votes in state.leaders:
+        explanation = ""
+        if show_verdict:
+            is_ai = number in team_voting.KEYS[kind]
+            verdict = "Создано ИИ" if is_ai else "Архивная публикация" if posts else "Фотография"
+            detail = ""
+            if posts:
+                post = team_voting.POSTS[number]
+                url = escape(post["source"]["url"])
+                detail = (f'<small>{escape(post.get("correction", ""))} '
+                          f'<a href="{url}" target="_blank" rel="noopener">Источник</a></small>')
+            explanation = f"<td><strong>{verdict}</strong>{detail}</td>"
+        rows.append(f'<tr><th scope="row">{heading} №{number}</th><td>{votes}</td>{explanation}</tr>')
+    third_column = "<th>Проверка</th>" if show_verdict else ""
     return f"""
         <section class="summary" aria-labelledby="results-title">
-          <h2 id="results-title">Проверка лидеров</h2>
-          <p>Постов ИИ среди лидеров: {matches} из {len(AI_POSTS)}.
-            Всего голосов: {sum(votes for _, votes in ranking)}.</p>
-          <table><thead><tr><th>Пост</th><th>Голоса</th><th>Проверка</th></tr></thead>
+          <h2 id="results-title">Таблица лидеров</h2>
+          <p>Совпадений с ключом: {state.matches} из {team_voting.PICKS}.</p>
+          <table><thead><tr><th>{heading}</th><th>Голоса команд</th>{third_column}</tr></thead>
             <tbody>{"".join(rows)}</tbody></table>
-          <a class="action" href="{escape(page_url('investigation', preview, results=1))}">Обновить итоги</a>
+          <p><small>При равенстве голосов выше стоит вариант с меньшим номером.</small></p>
         </section>
     """
 
 
-def investigation(vote, results, preview):
+def investigation(state, preview, round_number, started):
     cards = []
-    for number, post in POSTS.items():
+    for number, post in team_voting.POSTS.items():
         avatar = f'<span class="avatar tone-{number % 4}" aria-hidden="true">{number:02}</span>'
-        content = (f'<span class="post-copy"><strong>{escape(post["title"])}</strong>'
+        content = (f'<span class="post-copy"><strong>№{number}. {escape(post["title"])}</strong>'
                    f'<span>{escape(post["text"])}</span></span>')
-        if vote is None:
-            card = (f'<label class="post">{avatar}{content}'
-                    f'<input required type="radio" name="choice" value="{number}"></label>')
+        if state.can_vote:
+            card = f'<label class="post">{avatar}{content}<input type="checkbox" name="choice" value="{number}"></label>'
         else:
-            mark = '<span class="your-vote">Твой голос</span>' if number == vote else ""
+            mark = '<span class="your-vote">Выбор команды</span>' if number in state.selected else ""
             card = f'<article class="post">{avatar}{content}{mark}</article>'
         cards.append(card)
     feed = f'<div class="feed">{"".join(cards)}</div>'
-    if vote is None:
+    status = round_status(state, "итоги", page_url("investigation", preview), started)
+    if state.can_vote:
         return f"""
-            <p>В ленте пять постов ИИ. Сверь подозрительные утверждения с источниками.
-              Голос можно отдать за один пост.</p>
-            <form action="{page_url('vote', preview)}" method="post">
-              <fieldset><legend class="sr-only">Пост для голосования</legend>{feed}</fieldset>
-              <div class="vote-bar"><button type="submit">Отдать голос</button></div>
+            <p>Выбери пять постов, которые, по версии команды, создал ИИ. Сверь подозрительные утверждения с источниками.</p>
+            {status}
+            <form action="{page_url('vote', preview)}" method="post" data-ballot>
+              <input type="hidden" name="round" value="{round_number}">
+              <input type="hidden" name="attempt" value="1">
+              <fieldset><legend class="sr-only">Пять постов для голосования</legend>{feed}</fieldset>
+              <div class="vote-bar"><button type="submit">Отправить выбор команды</button> <span data-pick-count></span></div>
             </form>
         """
-    return f"""
-        <p>Твой голос за пост №{vote} учтён.</p>
-        {results or f'<a class="action" href="{escape(page_url("investigation", preview, results=1))}">Проверить лидеров</a>'}
-        {feed}
-    """
-
-
-def evidence(unlocked, attempted, preview):
-    if unlocked:
-        return f'<p>Фото-улика подтверждена.</p><a class="action" href="{page_url("channel", preview)}">Открыть канал</a>'
-    if attempted:
-        return "<p>Основная попытка использована. Дополнительную сверку можно открыть через инвентарь с разрешения ведущего.</p>"
-    cards = "".join(
-        f'<label class="photo"><input required type="radio" name="choice" value="{photo}">'
-        f'<span class="photo-frame" aria-hidden="true">{time}</span>'
-        f'<strong>Кадр {photo}</strong><small>Время на кадре — {time}</small></label>'
-        for photo, time in PHOTOS.items()
+    next_step = (
+        f'<p><a class="action" href="{page_url("gallery", preview)}">Перейти к фотографиям</a></p>'
+        if state.passed and started else ""
     )
-    return f"""
-        <p>Найди кадр, время которого совпадает с отметкой в журнале.</p>
-        <div class="log"><span>Отметка в журнале</span><strong>{PHOTO_TIME}</strong></div>
-        <form action="{page_url('photo', preview)}" method="post">
-          <fieldset><legend class="sr-only">Кадр для сверки</legend>
-            <div class="photos">{cards}</div>
-          </fieldset>
-          <button type="submit">Сверить кадр</button>
-        </form>
-    """
+    return f"{status}{results_html(state, 'post') if state.closed else ''}{next_step}{feed}"
 
 
-def render(page, vote, unlocked, query, db, voting, preview, attempted):
+def render(page, preview, query, post, photo, round_number, started):
+    unlocked = started and photo.passed
     active_page = "evidence" if page == "gallery" else page
     title = "Фотогалерея" if page == "gallery" else PAGES[page]
     nav = []
     for key, label in PAGES.items():
         if key == "channel" and not unlocked:
-            link = f'<span class="nav-item locked">{label}<small>После сверки кадра</small></span>'
+            link = f'<span class="nav-item locked">{label}<small>После общего голосования по фотографиям</small></span>'
         else:
             current = ' aria-current="page"' if active_page == key else ""
             link = f'<a class="nav-item" href="{page_url(key, preview)}"{current}>{label}</a>'
         nav.append(link)
     notices = {
-        "try-again": "Время на кадре отличается от отметки в журнале. Попробуй ещё раз.",
-        "photo-used": "Дополнительную попытку может открыть ведущий.",
-        "choose-post": "Выбери пост, за который хочешь проголосовать.",
+        "pick-five": "Отметь ровно пять разных вариантов и отправь выбор.",
+        "join": "Прими дело на рабочем столе, чтобы проголосовать от имени команды.",
+        "round-changed": "Началась новая игровая сессия. Открой актуальное задание.",
+        "unavailable": "Эта попытка уже использована или больше не доступна.",
     }
     notice = notices.get(query.get("notice", [""])[0])
     feedback = f'<p class="feedback" role="status">{notice}</p>' if notice else ""
     if page == "investigation":
-        results = results_html(db, voting, preview) if vote is not None and query.get("results") == ["1"] else ""
-        content = investigation(vote, results, preview)
+        content = investigation(post, preview, round_number, started)
     elif page == "evidence":
         content = (
+            '<p>Команды ищут пять изображений ИИ. Если в общем списке лидеров будет хотя бы четыре совпадения, откроется закрытый канал.</p>'
             f'<p><a class="action" href="{page_url("gallery", preview)}">Открыть фотогалерею</a></p>'
-            f'{evidence(unlocked, attempted, preview)}'
         )
     elif page == "gallery":
-        content = photo_gallery.render(query, preview)
+        status = round_status(photo, "итоги", page_url("gallery", preview), started)
+        standings = results_html(photo, "photo") if photo.closed else ""
+        content = photo_gallery.render(query, preview, photo, round_number, status, standings, started)
     elif page == "teams":
         content = """
             <p class="team-chat-status" id="chat-status" role="status">Подключаемся к чату…</p>
@@ -282,6 +210,7 @@ def render(page, vote, unlocked, query, db, voting, preview, attempted):
   <link rel="icon" href="data:,">
   <script>if (window.self !== window.top) document.documentElement.classList.add("embedded");</script>
   {'<script src="/messenger.js" defer></script>' if page == "teams" else ""}
+  {'<script src="/ballot.js" defer></script>' if page in ("investigation", "gallery") else ""}
   <link rel="stylesheet" href="/messenger.css">
 </head>
 <body data-preview="{preview}">
@@ -298,6 +227,7 @@ def render(page, vote, unlocked, query, db, voting, preview, attempted):
 </html>"""
 
 
+
 def serve(handler, send_body):
     url = urlsplit(handler.path)
     page = url.path[len(BASE):].strip("/") or "investigation"
@@ -306,32 +236,15 @@ def serve(handler, send_body):
         return
     query = parse_qs(url.query)
     preview = int(query.get("preview") == ["1"])
-    cookie = None
-    with closing(trader.connect()) as game_db, closing(connect()) as db:
-        game = trader.game_round(game_db, preview)
-        cookie_name, voting = round_keys(game)
-        token = player_token(handler, cookie_name)
-        state = db.execute("""
-            SELECT messenger_votes.post, players.unlocked FROM players
-            LEFT JOIN messenger_votes
-              ON messenger_votes.token = players.token AND messenger_votes.round = ?
-            WHERE players.token = ?
-        """, (voting, token)).fetchone()
-        vote, unlocked = state or (None, False)
-        team = trader.select_team(game_db, trader.team_cookie(handler, preview)[2], game)
-        attempts = game_db.execute(
-            "SELECT correct FROM photo_attempts WHERE token = ?", (team["token"],)
-        ).fetchall() if team and team["started"] else []
-        unlocked = unlocked or any(row["correct"] for row in attempts)
-        if page == "channel" and not unlocked:
-            redirect(handler, "evidence", preview=preview)
+    with closing(trader.connect()) as db, db:
+        db.execute("BEGIN")
+        game = trader.game_round(db, preview)
+        team = trader.select_team(db, trader.team_cookie(handler, preview)[2], game)
+        token = team["token"] if team and team["started"] else None
+        photo = team_voting.progress(db, game, "photo", token)
+        if page == "channel" and not (token and photo.passed):
+            redirect(handler, "gallery", preview=preview)
             return
-        if state is None and send_body:
-            token = secrets.token_hex(16)
-            with db:
-                db.execute("INSERT INTO players (token) VALUES (?)", (token,))
-            cookie = f"{cookie_name}={token}; Path={BASE}; HttpOnly; SameSite=Strict; Max-Age=2592000"
-            if handler.headers.get("X-Forwarded-Proto") == "https":
-                cookie += "; Secure"
-        content = render(page, vote, unlocked, query, db, voting, preview, bool(attempts)).encode("utf-8")
-    handler.send_resource(content, "text/html", send_body, cookie=cookie)
+        post = team_voting.progress(db, game, "post", token) if page == "investigation" else None
+        content = render(page, preview, query, post, photo, game["number"], bool(token)).encode("utf-8")
+    handler.send_resource(content, "text/html", send_body)

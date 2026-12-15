@@ -95,17 +95,17 @@
   },
   {
     "id": 9,
-    "title": "Астронавт верхом на лошади",
-    "alt": "Человек в скафандре верхом на белой лошади.",
+    "title": "Астронавт на каменистой равнине",
+    "alt": "Человек в скафандре идёт по пыльной равнине между скал.",
     "width": 1024,
     "height": 1024,
-    "source": "https://commons.wikimedia.org/wiki/File:Astronaut_Riding_a_Horse_%28SD3.5%29.webp",
-    "credit": "VulcanSphere / Stable Diffusion 3.5",
+    "source": "https://commons.wikimedia.org/wiki/File:Astronaut_walking_on_Mars.png",
+    "credit": "Midjourney AI / загрузка Neriex89",
     "license": "CC0 1.0",
     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
     "case": {
-      "level": "разминка",
-      "note": "Лошадь без защиты в сцене, стилизованной под съёмку за пределами Земли, даёт повод проверить контекст. В карточке оригинала указан генератор Stable Diffusion 3.5."
+      "level": "средний",
+      "note": "Кадр стилизован под съёмку человека на поверхности Марса. Цвет грунта и детали скафандра дают повод сравнить его со снимками космических миссий. Происхождение подтверждает карточка файла: в ней указан Midjourney."
     }
   },
   {
@@ -199,17 +199,18 @@
   },
   {
     "id": 18,
-    "title": "Ливень на Луне",
-    "alt": "Астронавт под зонтом под струями дождя.",
-    "width": 1018,
-    "height": 1200,
-    "source": "https://commons.wikimedia.org/wiki/File:A_soaking_wet_astronaut_holding_a_white_umbrella_walks_in_the_pouring_rain_on_surface_of_the_moon.png",
-    "credit": "Cameron Butler / DALL·E 2",
+    "title": "Портрет мужчины",
+    "alt": "Мужчина с короткими тёмными волосами и лёгкой улыбкой на размытом фоне.",
+    "width": 654,
+    "height": 652,
+    "source": "https://commons.wikimedia.org/wiki/File:This_person_doesn%27t_exist_Imagined_by_a_GAN_(generative_adversarial_network)_StyleGAN2_(Dec_2019).jpg",
+    "credit": "Datasciencearabic1 / StyleGAN2",
     "license": "CC BY-SA 4.0",
     "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
     "case": {
-      "level": "разминка",
-      "note": "Зонт и ливень плохо сочетаются с лунной обстановкой. В карточке оригинала автор указал DALL·E 2 и описал сцену как дождь на Луне."
+      "level": "средний",
+      "note": "Освещение и выражение лица похожи на обычный портрет. В карточке файла автор указал StyleGAN2. В исследовании Найтингейл и Фарида участники с трудом отличали лица, созданные этой моделью, от фотографий.",
+      "research": "https://doi.org/10.1073/pnas.2120481119"
     }
   },
   {

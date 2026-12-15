@@ -77,8 +77,7 @@ fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
   border-radius: .6rem;
 }
 label { cursor: pointer; }
-.post:has(input:checked), .photo:has(input:checked) { border-color: var(--accent); }
-input[type="radio"] { accent-color: var(--accent); inline-size: 1.15rem; block-size: 1.15rem; }
+.post:has(input:checked) { border-color: var(--accent); }
 .avatar {
   display: grid;
   place-items: center;
@@ -102,26 +101,11 @@ input[type="radio"] { accent-color: var(--accent); inline-size: 1.15rem; block-s
   background: var(--panel);
   border-top: 1px solid var(--line);
 }
-.log, .summary, .feedback { background: var(--card); padding: 1rem; border-radius: .6rem; }
-.log { display: flex; justify-content: space-between; gap: 1rem; }
+.vote-bar button:disabled { opacity: .6; cursor: default; }
+.vote-bar [data-pick-count] { padding-left: .4rem; color: var(--muted); }
+.post input[type="checkbox"] { width: 1.15rem; height: 1.15rem; accent-color: var(--accent); }
+.summary, .feedback { background: var(--card); padding: 1rem; border-radius: .6rem; }
 .feedback { color: #ffe1af; }
-.photos {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
-  gap: .65rem;
-  margin: 1rem 0;
-}
-.photo { position: relative; background: var(--card); border: 1px solid transparent; border-radius: .6rem; padding: .65rem; }
-.photo input { position: absolute; top: .85rem; right: .85rem; }
-.photo-frame {
-  background: #102129;
-  display: grid;
-  place-items: center;
-  min-height: 5rem;
-  margin-bottom: .5rem;
-  border-radius: .35rem;
-  font-variant-numeric: tabular-nums;
-}
 table { border-collapse: collapse; width: 100%; margin-bottom: 1rem; font-size: .9rem; }
 th, td { padding: .4rem; border-bottom: 1px solid var(--line); text-align: left; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

@@ -42,19 +42,16 @@ def notes(item):
     link = ""
     if case.get("url"):
         link = f' <a target="_blank" rel="noopener" href="{escape(case["url"])}">Разбор случая</a>'
+    if case.get("research"):
+        link = f' <a target="_blank" rel="noopener" href="{escape(case["research"])}">Исследование</a>'
     return f'<p>{escape(case["note"])}{link}</p>'
 
 
-def render(query, preview):
+def render(query, preview, state, round_number, status, standings, started):
     suffix = "?preview=1" if preview else ""
     gallery_url = f"/messenger/gallery{suffix}"
     evidence_url = f"/messenger/evidence{suffix}"
-    possible = {str(number): number for number in FRAMES}
-    selections = {possible[value] for value in query.get("frame", []) if value in possible}
-    show_credits = query.get("credits") == ["1"]
-    checked = query.get("check") == ["1"]
-    complete = checked and len(selections) == len(GENERATED)
-    if show_credits:
+    if query.get("credits") == ["1"]:
         rows = "".join(
             f'<li><strong>№{number}. {escape(item["title"])}</strong><p>{credits(item)}</p></li>'
             for number, item in FRAMES.items()
@@ -65,13 +62,13 @@ def render(query, preview):
             f'<ol class="gallery-credits">{rows}</ol>'
         )
 
-    feedback = ""
+    voting = state.can_vote or state.can_retry
     cards = []
     for number, item in FRAMES.items():
         frame_image = image(number, item)
-        if complete:
+        picked = " · Выбор команды" if number in state.selected else ""
+        if state.passed:
             verdict = "Сгенерировано ИИ" if number in GENERATED else "Фотография"
-            picked = " · Твой выбор" if number in selections else ""
             cards.append(f"""
               <article class="gallery-card">
                 {frame_image}
@@ -81,33 +78,44 @@ def render(query, preview):
                 <p class="gallery-credit">{credits(item)}</p>
               </article>
             """)
-        else:
-            selected = " checked" if number in selections else ""
+        elif voting:
+            selected = " checked" if number in state.selected else ""
             cards.append(f"""
               <article class="gallery-card">
                 {frame_image}
-                <label><input type="checkbox" name="frame" value="{number}"{selected}> Кадр №{number}</label>
+                <label><input type="checkbox" name="choice" value="{number}"{selected}> Кадр №{number}</label>
               </article>
             """)
+        else:
+            cards.append(f'<article class="gallery-card">{frame_image}<p>Кадр №{number}{picked}</p></article>')
     grid = f'<div class="gallery-grid">{"".join(cards)}</div>'
-    if complete:
-        matches = len(selections & GENERATED)
-        return f"""
-            <p role="status">Найдено кадров ИИ: {matches} из {len(GENERATED)}.</p>
-            <p><a href="{gallery_url}">Начать заново</a> · <a href="{evidence_url}">К уликам</a></p>
-            {grid}
-        """
-    if checked:
-        feedback = f'<p class="feedback" role="status">Выбери ровно {len(GENERATED)} кадров. Отмечено: {len(selections)}.</p>'
     credits_url = f"{gallery_url}{'&amp;' if preview else '?'}credits=1"
-    preview_input = '<input type="hidden" name="preview" value="1">' if preview else ""
+    navigation = f'<p><a href="{evidence_url}">К уликам</a> · <a href="{credits_url}">Источники и права</a></p>'
+    if state.passed:
+        channel = (f'<p><a class="action" href="/messenger/channel{suffix}">Открыть закрытый канал</a></p>'
+                   if started else "")
+        return f"{navigation}{status}{channel}{standings}{grid}"
+    if state.closed:
+        if state.can_retry:
+            status = "<p>Вторая попытка открыта. Проверь и при необходимости измени выбор пяти кадров.</p>"
+        elif state.eligible:
+            retry_messages = {
+                "owned": "Запроси вторую попытку в инвентаре.",
+                "pending": "Запрос на вторую попытку ожидает ведущего.",
+                "used": "Вторая попытка команды использована.",
+            }
+            text = retry_messages.get(state.retry, "Попытка №2 доступна у торговца ночью.")
+            status = f'<p role="status">Закрытый канал откроется при четырёх совпадениях. {text}</p>'
+            status += f'<p><a href="{gallery_url}">Обновить итоги</a></p>'
+    if not voting:
+        return f"{navigation}{status}{standings}{grid}"
     return f"""
-        <p>Найди пять изображений, созданных ИИ. Сравни похожие кадры и подумай, где узнать их происхождение.</p>
-        <p><a href="{evidence_url}">К уликам</a> · <a href="{credits_url}">Источники и права</a></p>
-        {feedback}
-        <form action="/messenger/gallery" method="get">
-          {preview_input}
+        <p>Отметь пять изображений, которые, по версии команды, создал ИИ.</p>
+        {navigation}{status}{standings}
+        <form action="/messenger/photo{suffix}" method="post" data-ballot>
+          <input type="hidden" name="round" value="{round_number}">
+          <input type="hidden" name="attempt" value="{'2' if state.can_retry else '1'}">
           <fieldset><legend class="sr-only">Кадры для проверки</legend>{grid}</fieldset>
-          <div class="vote-bar"><button type="submit" name="check" value="1">Проверить кадры</button></div>
+          <div class="vote-bar"><button type="submit">Отправить выбор команды</button> <span data-pick-count></span></div>
         </form>
     """

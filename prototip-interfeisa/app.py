@@ -18,6 +18,7 @@ ASSETS = {
     "/desktop.js": ("desktop.js", "text/javascript"),
     "/messenger.css": ("messenger.css", "text/css"),
     "/messenger.js": ("messenger.js", "text/javascript"),
+    "/ballot.js": ("ballot.js", "text/javascript"),
     "/server-laboratorii.webp": ("server-laboratorii.webp", "image/webp"),
     "/robot-torgovets.webp": ("robot-torgovets.webp", "image/webp"),
     "/vedushchiy": ("vedushchiy.html", "text/html"),

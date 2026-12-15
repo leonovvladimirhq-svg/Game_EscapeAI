@@ -455,8 +455,8 @@ function renderInventory(items) {
       if (item.status === "owned") {
         runAction("use", {product: item.product}, (result) => {
           if (result === "requested") message(inventoryStatus, "Запрос отправлен ведущему.");
-          if (result === "initial_required") message(inventoryStatus, "Сначала выполни первую сверку во вкладке «Улики» мессенджера.");
-          if (result === "photo_completed") message(inventoryStatus, "Фото-улика уже подтверждена.");
+          if (result === "initial_required") message(inventoryStatus, "Дополнительная попытка доступна участникам завершившегося голосования по фотографиям.");
+          if (result === "photo_completed") message(inventoryStatus, "Общий результат уже открыл закрытый канал.");
         }, (error) => message(inventoryStatus, error));
       } else {
         openInventoryItem(item);
@@ -474,7 +474,7 @@ async function openInventoryItem(item) {
     itemBody.replaceChildren();
     itemTitle.textContent = item.title;
     if (item.product === 3) {
-      renderRetry(item, state.item);
+      renderRetry(state.item);
     } else {
       for (const section of state.item.sections) {
         const group = document.createElement("section");
@@ -505,38 +505,20 @@ async function openInventoryItem(item) {
   }
 }
 
-function renderRetry(item, clue) {
+function renderRetry(clue) {
   const text = document.createElement("p");
-  if (clue.result !== null) {
-    text.textContent = clue.result ? "Кадр совпал. Закрытый канал открыт в мессенджере." :
-      "Кадр не совпал. Дополнительная попытка использована.";
-    itemBody.append(text);
-    return;
-  }
-  text.textContent = `В журнале указано ${clue.reference}. Выбери кадр с той же отметкой времени.`;
-  const form = document.createElement("form");
-  form.className = "retry-choices";
-  for (const [choice, time] of Object.entries(clue.choices)) {
-    const label = document.createElement("label");
-    const input = document.createElement("input");
-    input.type = "radio";
-    input.name = "photo";
-    input.value = choice;
-    input.required = true;
-    label.append(input, ` Кадр ${choice} · ${time}`);
-    form.append(label);
-  }
-  const submit = document.createElement("button");
-  submit.textContent = "Проверить кадр";
-  form.append(submit);
-  form.addEventListener("submit", (event) => {
-    event.preventDefault();
-    const choice = Number(new FormData(form).get("photo"));
-    runAction("retake", {choice}, (result) => {
-      if (["correct", "wrong", "unavailable"].includes(result)) openInventoryItem(item);
-    }, (error) => message(inventoryStatus, error));
+  text.textContent = clue.used ? "Голос команды обновлён. Общий результат доступен в галерее." :
+    "Ведущий открыл вторую попытку. В галерее можно изменить выбор пяти кадров.";
+  const button = document.createElement("button");
+  button.type = "button";
+  button.textContent = "Открыть фотогалерею";
+  button.addEventListener("click", () => {
+    const messenger = windows.find((entry) => entry.key === "messenger");
+    messenger.element.querySelector("iframe").src = `/messenger/gallery${preview ? "?preview=1" : ""}`;
+    restore(messenger);
+    renderState();
   });
-  itemBody.append(text, form);
+  itemBody.append(text, button);
 }
 
 function readIntroProgress() {
