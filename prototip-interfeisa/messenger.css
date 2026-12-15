@@ -93,6 +93,8 @@ input[type="radio"] { accent-color: var(--accent); inline-size: 1.15rem; block-s
 .tone-2 { background: #e2c6a9; }
 .tone-3 { background: #d3c7ef; }
 .your-vote { color: var(--accent); font-size: .8rem; }
+.post-copy { min-width: 0; overflow-wrap: anywhere; }
+.post-copy > span { display: block; margin-top: .2rem; }
 .vote-bar {
   position: sticky;
   bottom: 0;

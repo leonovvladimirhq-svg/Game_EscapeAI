@@ -1,7 +1,9 @@
 """Отдельный мессенджер первого дня и общее демоголосование."""
 
 from contextlib import closing
+from html import escape
 from http.cookies import CookieError, SimpleCookie
+import json
 import os
 from pathlib import Path
 import re
@@ -10,9 +12,12 @@ import sqlite3
 from urllib.parse import parse_qs, urlsplit
 
 
-POSTS = tuple(range(1, 21))
-AI_POSTS = {4, 9, 14, 18}
+POSTS = dict(enumerate(json.loads(
+    Path(__file__).with_name("messenger-posts.json").read_text(encoding="utf-8")
+), start=1))
+AI_POSTS = {number for number, post in POSTS.items() if "correction" in post}
 TOP_SIZE = len(AI_POSTS)
+VOTING_ROUND = "archive-2016"
 PHOTOS = {1: "18:20", 2: "18:45", 3: "19:10"}
 PHOTO_TIME = "18:45"
 PAGES = {
@@ -31,8 +36,15 @@ def connect():
     db.execute("""
         CREATE TABLE IF NOT EXISTS players (
             token TEXT PRIMARY KEY,
-            vote INTEGER,
             unlocked INTEGER NOT NULL DEFAULT 0
+        )
+    """)
+    db.execute("""
+        CREATE TABLE IF NOT EXISTS messenger_votes (
+            round TEXT NOT NULL,
+            token TEXT NOT NULL,
+            post INTEGER NOT NULL,
+            PRIMARY KEY (round, token)
         )
     """)
     return db
@@ -81,7 +93,11 @@ def submit(handler):
             if post is None:
                 page, notice = "investigation", "choose-post"
             else:
-                db.execute("UPDATE players SET vote = ? WHERE token = ? AND vote IS NULL", (post, token))
+                db.execute("""
+                    INSERT INTO messenger_votes (round, token, post)
+                    SELECT ?, token, ? FROM players WHERE token = ?
+                    ON CONFLICT (round, token) DO NOTHING
+                """, (VOTING_ROUND, post, token))
                 page, notice = "investigation", "voted"
         elif any(str(photo) == choice and time == PHOTO_TIME for photo, time in PHOTOS.items()):
             db.execute("UPDATE players SET unlocked = 1 WHERE token = ?", (token,))
@@ -93,26 +109,35 @@ def submit(handler):
 
 def results_html(db):
     ranking = db.execute("""
-        SELECT vote, COUNT(*) AS votes FROM players
-        WHERE vote IS NOT NULL GROUP BY vote ORDER BY votes DESC, vote ASC
-    """).fetchall()
+        SELECT post, COUNT(*) AS votes FROM messenger_votes
+        WHERE round = ? GROUP BY post ORDER BY votes DESC, post ASC
+    """, (VOTING_ROUND,)).fetchall()
     if not ranking:
         return "<p>Голосов пока нет.</p>"
     cutoff = ranking[min(len(ranking), TOP_SIZE) - 1][1]
     leaders = [(post, votes) for post, votes in ranking if votes >= cutoff]
     matches = sum(post in AI_POSTS for post, _ in leaders)
-    rows = "".join(
-        f"<tr><th scope='row'>Пост №{post}</th><td>{votes}</td>"
-        f"<td>{'Пост ИИ' if post in AI_POSTS else 'Пост другого автора'}</td></tr>"
-        for post, votes in leaders
-    )
+    rows = []
+    for number, votes in leaders:
+        post = POSTS[number]
+        source = post["source"]
+        verdict = "Пост ИИ" if number in AI_POSTS else "По архивной публикации"
+        correction = escape(post.get("correction", ""))
+        url = escape(source["url"], quote=True)
+        rows.append(f"""
+            <tr><th scope="row">Пост №{number}</th><td>{votes}</td>
+              <td><strong>{verdict}</strong>
+                <small>{correction} <a href="{url}" target="_blank" rel="noopener">Источник</a></small>
+              </td>
+            </tr>
+        """)
     return f"""
         <section class="summary" aria-labelledby="results-title">
           <h2 id="results-title">Проверка лидеров</h2>
           <p>Постов ИИ среди лидеров: {matches} из {len(AI_POSTS)}.
             Всего голосов: {sum(votes for _, votes in ranking)}.</p>
           <table><thead><tr><th>Пост</th><th>Голоса</th><th>Проверка</th></tr></thead>
-            <tbody>{rows}</tbody></table>
+            <tbody>{"".join(rows)}</tbody></table>
           <a class="action" href="{BASE}/investigation?results=1">Обновить итоги</a>
         </section>
     """
@@ -120,19 +145,22 @@ def results_html(db):
 
 def investigation(vote, results):
     cards = []
-    for post in POSTS:
-        avatar = f'<span class="avatar tone-{post % 4}" aria-hidden="true">{post:02}</span>'
-        content = f'<span><strong>Пост №{post}</strong><small>Текст появится на следующей итерации.</small></span>'
+    for number, post in POSTS.items():
+        avatar = f'<span class="avatar tone-{number % 4}" aria-hidden="true">{number:02}</span>'
+        content = (f'<span class="post-copy"><strong>{escape(post["title"])}</strong>'
+                   f'<span>{escape(post["text"])}</span></span>')
         if vote is None:
-            card = f'<label class="post">{avatar}{content}<input required type="radio" name="choice" value="{post}"></label>'
+            card = (f'<label class="post">{avatar}{content}'
+                    f'<input required type="radio" name="choice" value="{number}"></label>')
         else:
-            mark = '<span class="your-vote">Твой голос</span>' if post == vote else ""
+            mark = '<span class="your-vote">Твой голос</span>' if number == vote else ""
             card = f'<article class="post">{avatar}{content}{mark}</article>'
         cards.append(card)
     feed = f'<div class="feed">{"".join(cards)}</div>'
     if vote is None:
         return f"""
-            <p>Выбери один пост, который, по твоей версии, написал ИИ.</p>
+            <p>В ленте пять постов ИИ. Сверь подозрительные утверждения с источниками.
+              Голос можно отдать за один пост.</p>
             <form action="{BASE}/vote" method="post">
               <fieldset><legend class="sr-only">Пост для голосования</legend>{feed}</fieldset>
               <div class="vote-bar"><button type="submit">Отдать голос</button></div>
@@ -241,7 +269,12 @@ def serve(handler, send_body):
     token = player_token(handler)
     cookie = None
     with closing(connect()) as db:
-        state = db.execute("SELECT vote, unlocked FROM players WHERE token = ?", (token,)).fetchone()
+        state = db.execute("""
+            SELECT messenger_votes.post, players.unlocked FROM players
+            LEFT JOIN messenger_votes
+              ON messenger_votes.token = players.token AND messenger_votes.round = ?
+            WHERE players.token = ?
+        """, (VOTING_ROUND, token)).fetchone()
         vote, unlocked = state or (None, False)
         if page == "channel" and not unlocked:
   {'<script src="/messenger.js" defer></script>' if page == "teams" else ""}
