@@ -109,6 +109,7 @@ WINDOWS = (
           <div class="agent-conversation">
             <ol class="agent-messages" id="agent-messages" aria-label="Переписка с ИИ-агентом" aria-live="polite"></ol>
             <p class="agent-status" id="agent-status" role="status" hidden></p>
+            <button type="button" class="agent-shortcut" id="agent-open-journal" hidden>Открыть журнал</button>
             <form class="agent-form" id="agent-form">
               <label for="agent-question">Вопрос агенту</label>
               <textarea id="agent-question" rows="2" maxlength="800" placeholder="Например, какую задачу тебе дали перед побегом?" required></textarea>
@@ -127,7 +128,7 @@ WINDOWS = (
                 <button type="submit">Отправить версию на проверку</button>
               </form>
             </details>
-            <button type="button" class="agent-next-day" id="agent-next-day" hidden>Начать день 3</button>
+            <button type="button" class="agent-shortcut" id="agent-next-day" hidden>Начать день 3</button>
           </div>
         </div>
         """,

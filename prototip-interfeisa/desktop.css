@@ -390,7 +390,7 @@ button { color: inherit; cursor: pointer; }
 .agent-version { margin-top: 1rem; border-top: 1px solid var(--line); padding-top: .75rem; }
 .agent-version summary { color: var(--amber); font-weight: 650; cursor: pointer; }
 .agent-version p { margin: 0; color: var(--muted); font-size: .85rem; }
-.agent-next-day { align-self: start; margin-top: 1rem; }
+.agent-shortcut { align-self: start; margin-top: 1rem; }
 .case-decision { margin-top: .75rem; }
 .finale-dialog {
   width: min(660px, calc(100vw - 24px));

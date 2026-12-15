@@ -12,6 +12,7 @@
   const references = document.querySelector("#version-references");
   const versionButton = versionForm.querySelector("button");
   const nextButton = document.querySelector("#agent-next-day");
+  const journalButton = document.querySelector("#agent-open-journal");
   let endpoint = "/api/agent";
   let previewQuery = "";
   let journalUnlocked = false;
@@ -36,7 +37,7 @@
       item.append(author, text);
       return item;
     }));
-    transcript.lastElementChild?.scrollIntoView({block: "nearest"});
+    transcript.lastElementChild?.scrollIntoView({block: "start"});
   }
 
   async function exchange(options) {
@@ -48,6 +49,7 @@
   function applyConversation(data) {
     if (data.journalUnlocked && !journalUnlocked) {
       journalUnlocked = true;
+      journalButton.hidden = false;
       window.dispatchEvent(new CustomEvent("gameai:journal-unlocked", {detail: previewQuery}));
     }
     if (data.day < (phase?.day || day) || (data.day === day && closed && !data.closed)
@@ -106,7 +108,7 @@
       showStatus("Связь прервалась. Отправь вопрос ещё раз.");
     } finally {
       sending = button.disabled = versionButton.disabled = false;
-      if (!closed) focusTarget.focus();
+      if (!closed) focusTarget.focus({preventScroll: true});
     }
   }
 
@@ -118,4 +120,5 @@
     event.preventDefault();
     send({action: "verdict", question: version.value.trim(), references: references.value.trim()}, version);
   });
+  journalButton.addEventListener("click", () => document.querySelector('[data-launch="journal"]').click());
 }
