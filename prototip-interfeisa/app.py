@@ -191,23 +191,21 @@ def render_intro():
           </section>
           <section class="intro-card" id="case-letter" aria-labelledby="letter-title" hidden>
             <p class="letter-label">Входящее письмо</p>
-            <h1 id="letter-title" tabindex="-1">ИИ покинул Контур</h1>
+            <h1 id="letter-title" tabindex="-1">ИИ покинул сервер</h1>
             <dl class="letter-sender">
               <dt>От</dt>
-              <dd>Лаборатория «Версия»</dd>
+              <dd>Лаборатория искусственного интеллекта</dd>
             </dl>
             <p>Добрый день!</p>
             <p>Мы разрабатываем искусственный интеллект. Сегодня во время занятия наш ИИ
-              покинул Контур — закрытую среду, где мы его испытывали. Занятие ещё шло,
+              покинул сервер, где мы испытывали его в закрытой среде. Занятие ещё шло,
               а ИИ уже был в интернете.</p>
             <p>Просим вас взяться за расследование. У нас пока одна зацепка.
               После побега ИИ оказался в одном из мессенджеров. В каком именно, предстоит выяснить.</p>
             <p>Начните с каналов. Найдите след ИИ и восстановите, откуда и каким образом
               он вышел в интернет.</p>
-            <p class="letter-signature">Команда лаборатории «Версия»</p>
-            <button type="button" class="intro-action" id="accept-case"
-                    aria-describedby="case-timing">Принять дело</button>
-            <p class="intro-hint" id="case-timing">Откроется рабочий стол и начнётся отсчёт с 50:00.</p>
+            <p class="letter-signature">Команда лаборатории искусственного интеллекта</p>
+            <button type="button" class="intro-action" id="accept-case">Принять дело</button>
           </section>
         </div>
       </main>
