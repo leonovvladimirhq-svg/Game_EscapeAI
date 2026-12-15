@@ -3,11 +3,13 @@
 from contextlib import closing
 from html import escape
 import re
+import time
 from urllib.parse import parse_qs, urlencode, urlsplit
 
 import photo_gallery
 import team_voting
 import trader
+import game_access
 
 
 PAGES = {
@@ -24,13 +26,13 @@ BALLOT_ROUTES = {
 
 
 def page_url(page, preview):
-    return f"{BASE}/{page}" + ("?preview=1" if preview else "")
+    return f"{BASE}/{page}" + (f"?preview={preview}" if preview else "")
 
 
 def redirect(handler, page, notice="", *, preview=False):
     query = {"notice": notice} if notice else {}
     if preview:
-        query["preview"] = 1
+        query["preview"] = preview
     path = f"{BASE}/{page}" + (f"?{urlencode(query)}" if query else "")
     handler.send_response(303)
     handler.send_header("Location", path)
@@ -41,11 +43,15 @@ def redirect(handler, page, notice="", *, preview=False):
 def submit(handler):
     request = urlsplit(handler.path)
     route = BALLOT_ROUTES.get(request.path)
-    if route is None:
+    signal = request.path in (f"{BASE}/finish-day", f"{BASE}/rehearse-next")
+    if route is None and not signal:
         handler.send_error(404)
         return
-    kind, page = route
-    preview = int(parse_qs(request.query).get("preview") == ["1"])
+    kind, page = route or ("photo", "channel")
+    preview = game_access.mode(parse_qs(request.query))
+    if not game_access.allowed(handler, preview):
+        handler.send_error(403)
+        return
     length = handler.headers.get("Content-Length", "")
     if (
         not re.fullmatch(r"[0-9]{1,3}", length) or int(length) > 256
@@ -62,6 +68,18 @@ def submit(handler):
             notice = "join"
         elif form.get("round") != [str(game["number"])]:
             notice = "round-changed"
+        elif signal:
+            trial = preview == game_access.AGENT_PREVIEW
+            if request.path.endswith("/finish-day") and game["day"] == 1 and (
+                trial or team_voting.progress(db, game, "photo", team["token"]).passed
+            ):
+                trader.end_first_day(db, game, time.time())
+                notice = ""
+            elif request.path.endswith("/rehearse-next") and trial and game["day"] == 1 and game["day_ended"]:
+                trader.advance_day(db, game, time.time())
+                notice = ""
+            else:
+                notice = "unavailable"
         else:
             notice = team_voting.submit(
                 db, game, kind, team["token"], form.get("choice", []),
@@ -148,8 +166,10 @@ def investigation(state, preview, round_number, started):
     return f"{status}{results_html(state, 'post') if state.closed else ''}{next_step}{feed}"
 
 
-def render(page, preview, query, post, photo, round_number, started):
-    unlocked = started and photo.passed
+def render(page, preview, query, post, photo, game, started):
+    round_number = game["number"]
+    trial = preview == game_access.AGENT_PREVIEW
+    unlocked = started and (photo.passed or trial)
     active_page = "evidence" if page == "gallery" else page
     title = "Фотогалерея" if page == "gallery" else PAGES[page]
     nav = []
@@ -170,6 +190,9 @@ def render(page, preview, query, post, photo, round_number, started):
     feedback = f'<p class="feedback" role="status">{notice}</p>' if notice else ""
     if page == "investigation":
         content = investigation(post, preview, round_number, started)
+        if trial and started:
+            content = (f'<p><a class="action" href="{page_url("channel", preview)}">'
+                       f'Открыть сигнал для прогона</a></p>{content}')
     elif page == "evidence":
         content = (
             '<p>Команды ищут пять изображений ИИ. Если в общем списке лидеров будет хотя бы четыре совпадения, откроется закрытый канал.</p>'
@@ -194,13 +217,29 @@ def render(page, preview, query, post, photo, round_number, started):
             </section>
         """
     else:
-        content = """
-            <article class="post">
-              <span class="avatar" aria-hidden="true">#</span>
-              <span><strong>Канал разблокирован</strong>
-                <small>Здесь появится следующая зацепка расследования.</small></span>
-            </article>
-        """
+        if game["day"] >= 2:
+            content = "<p>Агент вышел на связь. Открой окно «ИИ-агент» на нижней панели рабочего стола.</p>"
+        elif game["day_ended"]:
+            content = (
+                "<p>ИИ найден. По этому каналу он пока не отвечает. "
+                "Попробуйте установить связь во второй день.</p>"
+            )
+            if trial:
+                content += f"""
+                    <form action="{page_url("rehearse-next", preview)}" method="post">
+                      <input type="hidden" name="round" value="{round_number}">
+                      <button type="submit">Начать день 2</button>
+                    </form>
+                """
+        else:
+            content = f"""
+                <p>Поймали сигнал агента. Он пока молчит.</p>
+                <form action="{page_url("finish-day", preview)}" method="post">
+                  <input type="hidden" name="round" value="{round_number}">
+                  <button type="submit">ИИ найден · завершить день</button>
+                </form>
+            """
+    desktop_url = "/?proverka=agent" if trial else "/?proverka=magazin" if preview else "/"
     return f"""<!doctype html>
 <html lang="ru">
 <head>
@@ -215,7 +254,7 @@ def render(page, preview, query, post, photo, round_number, started):
 </head>
 <body data-preview="{preview}">
   <header class="top"><div><strong>Мессенджер</strong><span>Побег ИИ</span></div>
-    <a href="/{'?proverka=magazin' if preview else ''}">Рабочий стол</a></header>
+    <a href="{desktop_url}">Рабочий стол</a></header>
   <div class="layout">
     <nav aria-label="Чаты мессенджера">{"".join(nav)}</nav>
     <main>
@@ -235,16 +274,19 @@ def serve(handler, send_body):
         handler.send_error(404)
         return
     query = parse_qs(url.query)
-    preview = int(query.get("preview") == ["1"])
+    preview = game_access.mode(query)
+    if not game_access.allowed(handler, preview):
+        handler.send_error(403)
+        return
     with closing(trader.connect()) as db, db:
         db.execute("BEGIN")
         game = trader.game_round(db, preview)
         team = trader.select_team(db, trader.team_cookie(handler, preview)[2], game)
         token = team["token"] if team and team["started"] else None
         photo = team_voting.progress(db, game, "photo", token)
-        if page == "channel" and not (token and photo.passed):
+        if page == "channel" and not (token and (photo.passed or preview == game_access.AGENT_PREVIEW)):
             redirect(handler, "gallery", preview=preview)
             return
         post = team_voting.progress(db, game, "post", token) if page == "investigation" else None
-        content = render(page, preview, query, post, photo, game["number"], bool(token)).encode("utf-8")
+        content = render(page, preview, query, post, photo, game, bool(token)).encode("utf-8")
     handler.send_resource(content, "text/html", send_body)

@@ -268,8 +268,12 @@ const desktopTeam = document.querySelector("#desktop-team");
 const introTeamMenu = intro.querySelector(".team-menu");
 const introBrandMark = intro.querySelector(".brand > .brand-mark");
 const teamError = document.querySelector("#team-error");
-const preview = new URLSearchParams(location.search).get("proverka") === "magazin";
-const sessionKey = preview ? "escape-ai-shop-preview" : "escape-ai-day-one";
+const preview = {magazin: 1, agent: 2}[new URLSearchParams(location.search).get("proverka")] || 0;
+const previewQuery = preview ? `?preview=${preview}` : "";
+const sessionKey = preview === 2 ? "escape-ai-agent-rehearsal" :
+  preview === 1 ? "escape-ai-shop-preview" : "escape-ai-day-one";
+const agentWindow = windows.find((entry) => entry.key === "agent");
+let agentIntroduced = false;
 const networkError = "Связь с сервером прервалась. Попробуй ещё раз.";
 const ageSuccess = "Точно, 67! Спасибо, что напомнили. Вы получили планку ОЗУ!";
 let team;
@@ -294,7 +298,7 @@ function renderClock() {
   const night = team.phase === "night" && (remaining === null || remaining > 0);
   const day = team.phase === "day";
   const label = day ? "До конца дня" : "До конца ночи";
-  phaseLabel.textContent = preview ? "Проверка" : day ? `День ${team.day} из 3` :
+  phaseLabel.textContent = preview === 1 ? "Проверка" : day ? `День ${team.day} из 3` :
     night ? `Ночь ${team.day}` : team.day === 3 ? "Расследование завершено" : "Ожидание";
   clockLabel.textContent = label;
   countdown.setAttribute("aria-label", label);
@@ -333,6 +337,7 @@ function updateTrader(state) {
   }
   phaseDeadline = team.remaining === null ? null : performance.now() + team.remaining * 1000;
   renderClock();
+  syncAgentWindow();
   document.querySelector("#ram-count").textContent = team.balance;
   message(document.querySelector("#time-bonus"), team.bonus_day > team.day ?
     `Бонус команды: день ${team.bonus_day} начнётся с 60:00.` : "");
@@ -381,7 +386,7 @@ async function traderRequest(action, data, full = false) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(data),
   };
-  const response = await fetch(`/api/trader/${action}${preview ? "?preview=1" : ""}`, options);
+  const response = await fetch(`/api/trader/${action}${previewQuery}`, options);
   if (!response.ok) throw new Error(networkError);
   const state = await response.json();
   if (version === stateVersion) updateTrader(state);
@@ -514,7 +519,7 @@ function renderRetry(clue) {
   button.textContent = "Открыть фотогалерею";
   button.addEventListener("click", () => {
     const messenger = windows.find((entry) => entry.key === "messenger");
-    messenger.element.querySelector("iframe").src = `/messenger/gallery${preview ? "?preview=1" : ""}`;
+    messenger.element.querySelector("iframe").src = `/messenger/gallery${previewQuery}`;
     restore(messenger);
     renderState();
   });
@@ -554,7 +559,7 @@ for (const menu of document.querySelectorAll(".team-menu")) {
     button.disabled = true;
     message(error, "");
     try {
-      const response = await fetch(`/api/trader/leave${preview ? "?preview=1" : ""}`, {
+      const response = await fetch(`/api/trader/leave${previewQuery}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
       });
@@ -575,10 +580,11 @@ function openLetter() {
 }
 
 function openDesktop() {
-  if (preview) document.querySelector(".messenger-frame").src = "/messenger?preview=1";
+  if (preview) document.querySelector(".messenger-frame").src = `/messenger${previewQuery}`;
   intro.hidden = true;
   desktop.hidden = false;
   document.querySelector("#desktop-title").focus();
+  syncAgentWindow();
   clockTimer = setInterval(renderClock, 250);
   pollTimer = setInterval(async () => {
     if (requestInProgress || refreshInProgress) return;
@@ -591,6 +597,16 @@ function openDesktop() {
       refreshInProgress = false;
     }
   }, 3000);
+}
+
+function syncAgentWindow() {
+  const available = Boolean(team?.day >= 2 && team.phase !== "setup" && !desktop.hidden);
+  agentWindow.launcher.hidden = !available;
+  if (available && !agentIntroduced) {
+    agentIntroduced = true;
+    restore(agentWindow);
+    window.dispatchEvent(new CustomEvent("gameai:agent-ready", {detail: previewQuery}));
+  }
 }
 
 async function startCase() {

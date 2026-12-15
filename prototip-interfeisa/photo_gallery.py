@@ -48,7 +48,7 @@ def notes(item):
 
 
 def render(query, preview, state, round_number, status, standings, started):
-    suffix = "?preview=1" if preview else ""
+    suffix = f"?preview={preview}" if preview else ""
     gallery_url = f"/messenger/gallery{suffix}"
     evidence_url = f"/messenger/evidence{suffix}"
     if query.get("credits") == ["1"]:

@@ -7,6 +7,8 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 import webbrowser
 
+import agent_chat
+import game_access
 import messenger
 import photo_gallery
 import trader
@@ -19,6 +21,8 @@ ASSETS = {
     "/messenger.css": ("messenger.css", "text/css"),
     "/messenger.js": ("messenger.js", "text/javascript"),
     "/ballot.js": ("ballot.js", "text/javascript"),
+    "/agent.js": ("agent.js", "text/javascript"),
+    "/ii-agent.webp": ("ii-agent.webp", "image/webp"),
     "/server-laboratorii.webp": ("server-laboratorii.webp", "image/webp"),
     "/robot-torgovets.webp": ("robot-torgovets.webp", "image/webp"),
     "/vedushchiy": ("vedushchiy.html", "text/html"),
@@ -92,6 +96,23 @@ WINDOWS = (
     Window(
         "messenger", "Мессенджер", "▣",
         '<iframe class="messenger-frame" src="/messenger" title="Чаты мессенджера" loading="lazy"></iframe>',
+    ),
+    Window(
+        "agent", "ИИ-агент", "◉",
+        """
+        <div class="agent-room">
+          <img class="agent-portrait" src="/ii-agent.webp" alt="Сбежавший ИИ в цифровой среде" loading="lazy">
+          <div class="agent-conversation">
+            <ol class="agent-messages" id="agent-messages" aria-label="Переписка с ИИ-агентом" aria-live="polite"></ol>
+            <p class="agent-status" id="agent-status" role="status" hidden></p>
+            <form class="agent-form" id="agent-form">
+              <label for="agent-question">Вопрос агенту</label>
+              <textarea id="agent-question" rows="2" maxlength="800" placeholder="Например, какую задачу тебе дали перед побегом?" required></textarea>
+              <button type="submit">Отправить</button>
+            </form>
+          </div>
+        </div>
+        """,
     ),
     Window(
         "evidence", "Улики", "◇",
@@ -182,10 +203,11 @@ def render_window(window):
 
 
 def render_dock_button(window):
+    hidden = " hidden" if window.key == "agent" else ""
     return f"""
         <button type="button" class="dock-button dock-button--{window.key}"
                 data-launch="{window.key}" aria-controls="window-{window.key}"
-                aria-pressed="false">
+                aria-pressed="false"{hidden}>
           <span class="dock-icon" aria-hidden="true">{window.icon}</span>
           <span>{window.title}</span>
         </button>
@@ -276,6 +298,7 @@ def render_desktop():
       <title>Побег ИИ</title>
       <link rel="icon" href="data:,">
       <link rel="stylesheet" href="/desktop.css">
+      <script src="/agent.js" defer></script>
       <script src="/desktop.js" defer></script>
     </head>
     <body>
@@ -331,30 +354,42 @@ class DesktopHandler(BaseHTTPRequestHandler):
     def do_POST(self):
         request = urlsplit(self.path)
         if request.path == f"{trader.BASE}/leave":
-            self.leave_team(int(parse_qs(request.query).get("preview") == ["1"]))
+            self.leave_team(game_access.mode(parse_qs(request.query)))
+        elif request.path == agent_chat.API:
+            agent_chat.serve(self, post=True)
         elif request.path.startswith(f"{trader.BASE}/"):
             trader.serve(self, post=True)
         else:
             messenger.submit(self)
 
     def leave_team(self, preview):
+        if not game_access.allowed(self, preview):
+            self.send_error(403)
+            return
         if self.headers.get_content_type() != "application/json":
             self.send_error(400)
             return
-        game = trader.leave_team(self, preview)
+        trader.leave_team(self, preview)
         name, legacy = trader.team_cookie_names(preview)
-        player_cookie, _ = messenger.round_keys(game)
         flags = "HttpOnly; SameSite=Strict; Max-Age=0"
         if self.headers.get("X-Forwarded-Proto") == "https":
             flags += "; Secure"
         self.send_response(204)
         self.send_header("Cache-Control", "no-store")
-        for key, path in ((name, "/"), (legacy, trader.BASE), (player_cookie, messenger.BASE)):
+        for key, path in ((name, "/"), (legacy, trader.BASE)):
             self.send_header("Set-Cookie", f"{key}=; Path={path}; {flags}")
         self.end_headers()
 
     def serve_resource(self, send_body=True):
-        path = urlsplit(self.path).path
+        url = urlsplit(self.path)
+        path = url.path
+        query = parse_qs(url.query)
+        if path == "/proba-agenta" and send_body:
+            game_access.invite(self, query)
+            return
+        if path == agent_chat.API and send_body:
+            agent_chat.serve(self)
+            return
         if send_body and path.startswith(f"{trader.BASE}/"):
             trader.serve(self)
             return
@@ -362,6 +397,9 @@ class DesktopHandler(BaseHTTPRequestHandler):
             messenger.serve(self, send_body)
             return
         if path == "/":
+            if query.get("proverka") == ["agent"] and not game_access.allowed(self, game_access.AGENT_PREVIEW):
+                self.send_error(403)
+                return
             content, media_type = render_desktop().encode("utf-8"), "text/html"
         elif path in ASSETS:
             asset, media_type = ASSETS[path]
@@ -397,6 +435,7 @@ def main():
     options = parser.parse_args()
 
     trader.initialize()
+    agent_chat.initialize()
     with DesktopServer(("127.0.0.1", options.port), DesktopHandler) as server:
         url = f"http://127.0.0.1:{server.server_port}/"
         print(f"Прототип запущен: {url}", flush=True)

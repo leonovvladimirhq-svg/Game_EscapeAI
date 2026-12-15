@@ -52,6 +52,10 @@ py -3 .\prototip-interfeisa\app.py --open
 
 ## Развёртывание на виртуальной машине
 
+В закрытом канале команда завершает первый день. Во второй день автоматически открывается чат «ИИ-агент» с портретом и перепиской своей команды. Для прогона ведущий получает отдельную ссылку `/proba-agenta?code=…`. Она открывает сценарий перехода в отдельной сессии без ожидания итогов игры и перерыва.
+
+Доступ к модели задаётся в `/etc/game-escape-ai/agent.env` через `GAMEAI_AGENT_BASE_URL`, `GAMEAI_AGENT_MODEL` и `GAMEAI_AGENT_API_KEY`. Код ссылки прогона задаёт `GAMEAI_AGENT_REHEARSAL`. На сервер передаются `agent_chat.py`, `agent-prompt.txt`, `agent.js`, `ii-agent.webp` и `game_access.py`. [Роль агента и сценарий запроса](../07-api-otvety/otvety-modelei.md#связь-с-агентом-во-второй-день)
+
 Вместе с `messenger.py` устанавливай `messenger-posts.json`, `photo_gallery.py`, `photo-gallery.json`, `team_voting.py`, `ballot.js` и папку `photos/`.
 
 [Публичный прототип](https://135.136.178.177/) доступен по HTTPS. Caddy получает и обновляет сертификат, перенаправляет HTTP на HTTPS и передаёт запросы Python на `127.0.0.1:8765`. Обе службы настроены на автозапуск.

@@ -12,6 +12,7 @@ import time
 from urllib.parse import parse_qs, urlsplit
 
 import team_voting
+import game_access
 
 
 BASE = "/api/trader"
@@ -125,9 +126,10 @@ def initialize():
             );
             CREATE TABLE IF NOT EXISTS game_rounds (
                 preview INTEGER PRIMARY KEY, number INTEGER NOT NULL DEFAULT 1,
-                day INTEGER NOT NULL DEFAULT 1, day_started REAL NOT NULL DEFAULT 0
+                day INTEGER NOT NULL DEFAULT 1, day_started REAL NOT NULL DEFAULT 0,
+                day_ended REAL NOT NULL DEFAULT 0
             );
-            INSERT OR IGNORE INTO game_rounds (preview) VALUES (0), (1);
+            INSERT OR IGNORE INTO game_rounds (preview) VALUES (0), (1), (2);
             CREATE TABLE IF NOT EXISTS trader_orders (
                 token TEXT NOT NULL, product INTEGER NOT NULL, price INTEGER NOT NULL,
                 status TEXT NOT NULL, bonus_day INTEGER,
@@ -135,6 +137,8 @@ def initialize():
             );
         """)
         team_voting.initialize(db)
+        if "day_ended" not in {row["name"] for row in db.execute("PRAGMA table_info(game_rounds)")}:
+            db.execute("ALTER TABLE game_rounds ADD COLUMN day_ended REAL NOT NULL DEFAULT 0")
         # У команд старого прототипа сохраняются имена и награды первого прогона.
         columns = {row["name"] for row in db.execute("PRAGMA table_info(trader_teams)")}
         if {"round", "active"} - columns:
@@ -150,12 +154,36 @@ def game_round(db, preview):
     return db.execute("SELECT * FROM game_rounds WHERE preview = ?", (preview,)).fetchone()
 
 
+def end_first_day(db, game, now):
+    latest = db.execute("""
+        SELECT MAX(started) FROM trader_teams
+        WHERE preview = ? AND round = ? AND active = 1
+    """, (game["preview"], game["number"])).fetchone()[0]
+    end = min(now, latest + DAY) if latest and not game["preview"] else now
+    db.execute("""
+        UPDATE game_rounds SET day_ended = ?
+        WHERE preview = ? AND number = ? AND day = 1 AND day_ended = 0
+    """, (end, game["preview"], game["number"]))
+
+
+def advance_day(db, game, now):
+    db.execute("""
+        UPDATE game_rounds SET day = day + 1, day_started = ?, day_ended = 0
+        WHERE preview = ? AND number = ?
+    """, (now, game["preview"], game["number"]))
+
+
 def phase(db, team, game, now):
     if not team["started"]:
         return "setup", None
-    if team["preview"]:
+    if team["preview"] == game_access.SHOP_PREVIEW:
         return "night", None
     day = game["day"]
+    if day == 1 and game["day_ended"]:
+        remaining = game["day_ended"] + NIGHT - now
+        if remaining > 0 and not team["preview"]:
+            return "night", remaining
+        return "waiting", 0
     start = team["started"] if day == 1 else game["day_started"]
     bonus = db.execute(
         "SELECT 1 FROM trader_orders WHERE token = ? AND product = 1 AND bonus_day = ?",
@@ -287,6 +315,8 @@ def select_team(db, token, game):
 
 
 def team_cookie_names(preview):
+    if preview == game_access.AGENT_PREVIEW:
+        return "gameai_rehearsal_team", "gameai_rehearsal_team"
     name = "gameai_preview" if preview else "gameai_team"
     legacy = "trader_preview" if preview else "trader_team"
     return name, legacy
@@ -319,7 +349,7 @@ def host_view(db, game, action, data):
         ORDER BY nickname, token
     """, (preview, number)).fetchall()
     now = time.time()
-    next_ready = not preview and day < 3 and bool(teams) and all(
+    next_ready = not preview and day < 3 and (day > 1 or bool(game["day_ended"])) and bool(teams) and all(
         phase(db, team, game, now)[0] == "waiting" for team in teams
     )
     result = "ok"
@@ -327,14 +357,14 @@ def host_view(db, game, action, data):
         action, result = "host-state", "session_changed"
     if action == "host-reset":
         db.execute("""
-            UPDATE game_rounds SET number = number + 1, day = 1, day_started = 0 WHERE preview = ?
+            UPDATE game_rounds SET number = number + 1, day = 1, day_started = 0, day_ended = 0 WHERE preview = ?
         """, (preview,))
         return host_view(db, game_round(db, preview), "host-state", {})
     if action == "host-next":
         if not next_ready:
             result = "day_not_ready"
         else:
-            db.execute("UPDATE game_rounds SET day = day + 1, day_started = ? WHERE preview = ?", (now, preview))
+            advance_day(db, game, now)
             return host_view(db, game_round(db, preview), "host-state", {})
     if action in ("host-approve", "host-award"):
         team = next((team for team in teams if team["id"] == data.get("team")), None)
@@ -435,7 +465,10 @@ def serve(handler, *, post=False):
     if action not in allowed:
         handler.send_error(404)
         return
-    preview = int(parse_qs(request.query).get("preview") == ["1"])
+    preview = game_access.mode(parse_qs(request.query))
+    if not game_access.allowed(handler, preview):
+        handler.send_error(403)
+        return
     host = action.startswith("host-")
     if host and not host_authorized(handler):
         handler.send_error(403)

@@ -5,6 +5,7 @@ After=network.target
 [Service]
 Type=simple
 EnvironmentFile=-/etc/game-escape-ai/vedushchiy.env
+EnvironmentFile=-/etc/game-escape-ai/agent.env
 WorkingDirectory=/opt/game-escape-ai
 ExecStart=/usr/bin/python3 -u /opt/game-escape-ai/app.py --port 8765
 Restart=on-failure

@@ -1,6 +1,7 @@
 "use strict";
 
-const endpoint = document.body.dataset.preview === "1" ? "/api/trader/chat?preview=1" : "/api/trader/chat";
+const preview = Number(document.body.dataset.preview);
+const endpoint = "/api/trader/chat" + (preview ? `?preview=${preview}` : "");
 const chat = document.querySelector("#team-chat");
 const status = document.querySelector("#chat-status");
 const teamLabel = document.querySelector("#chat-team");
