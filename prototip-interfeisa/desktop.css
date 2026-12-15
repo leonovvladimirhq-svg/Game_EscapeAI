@@ -439,6 +439,43 @@ button { color: inherit; cursor: pointer; }
 .timeline { display: grid; gap: 10px; list-style: none; margin: 0; padding: 14px 15px; }
 .timeline li { display: grid; grid-template-columns: 67px minmax(0, 1fr); align-items: baseline; gap: 9px; font-size: .92rem; }
 .timeline-time { color: var(--amber); font: .82rem var(--mono); }
+
+.window--journal.has-action-journal:not(.is-maximized) {
+  width: min(660px, calc(100% - var(--gutter) * 2));
+  height: min(590px, calc(100% - var(--window-top) - var(--window-bottom)));
+}
+.action-journal { padding: 14px 16px; border-top: 1px solid var(--line); }
+.action-journal h3, .action-journal p { margin: 0 0 10px; }
+.action-journal h3, .journal-fragments summary { color: var(--amber); }
+.action-journal p { color: var(--muted); }
+.journal-fragments {
+  margin-bottom: 14px;
+  padding: 9px 11px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.journal-fragments summary { cursor: pointer; }
+.journal-fragments ul { margin: 12px 0 0; padding-left: 1.15rem; }
+.journal-fragments li p { margin: 3px 0 12px; }
+.journal-filters { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; }
+.journal-filters label { display: grid; gap: 4px; font-size: .85rem; }
+.journal-filters input[type="search"], .journal-filters select {
+  max-width: 100%;
+  padding: 6px 8px;
+  color: var(--text);
+  background: #0d1b21;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  font: inherit;
+}
+.journal-filters .journal-missing { display: flex; align-items: center; min-height: 31px; }
+.action-journal .journal-count { margin: 10px 0 6px; font-size: .85rem; }
+.journal-scroll { overflow: auto; max-height: 52vh; border: 1px solid var(--line); }
+.journal-scroll table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: .87rem; }
+.journal-scroll :is(th, td) { padding: 7px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+.journal-scroll th { position: sticky; top: 0; background: #182b30; }
+.journal-scroll td:first-child { white-space: nowrap; font-family: var(--mono); }
+.journal-scroll tr[data-missing] td:last-child { color: var(--amber); }
 .announcements li { display: block; overflow-wrap: anywhere; }
 .announcements li + li { border-top: 1px solid #264148; padding-top: 10px; }
 

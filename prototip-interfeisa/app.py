@@ -7,6 +7,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 import webbrowser
 
+import action_journal
 import agent_chat
 import game_access
 import messenger
@@ -22,6 +23,7 @@ ASSETS = {
     "/messenger.js": ("messenger.js", "text/javascript"),
     "/ballot.js": ("ballot.js", "text/javascript"),
     "/agent.js": ("agent.js", "text/javascript"),
+    "/journal.js": ("journal.js", "text/javascript"),
     "/ii-agent.webp": ("ii-agent.webp", "image/webp"),
     "/server-laboratorii.webp": ("server-laboratorii.webp", "image/webp"),
     "/robot-torgovets.webp": ("robot-torgovets.webp", "image/webp"),
@@ -131,6 +133,10 @@ WINDOWS = (
             <span class="timeline-time">Находка</span><span>Пасхалка найдена. Получена планка ОЗУ.</span>
           </li>
         </ol>
+        <section class="action-journal" aria-label="Архив Контура" hidden>
+          <p role="status">Загружаем журнал действий…</p>
+          <button type="button" hidden>Повторить загрузку</button>
+        </section>
         """,
         initially_open=True,
     ),
@@ -300,6 +306,7 @@ def render_desktop():
       <link rel="stylesheet" href="/desktop.css">
       <script src="/agent.js" defer></script>
       <script src="/desktop.js" defer></script>
+      <script src="/journal.js" defer></script>
     </head>
     <body>
       {render_intro()}
@@ -389,6 +396,9 @@ class DesktopHandler(BaseHTTPRequestHandler):
             return
         if path == agent_chat.API and send_body:
             agent_chat.serve(self)
+            return
+        if path == action_journal.API:
+            action_journal.serve(self, query, send_body)
             return
         if send_body and path.startswith(f"{trader.BASE}/"):
             trader.serve(self)
