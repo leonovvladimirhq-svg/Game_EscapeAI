@@ -4,7 +4,7 @@ import argparse
 from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 import webbrowser
 
 import messenger
@@ -189,14 +189,31 @@ def render_dock_button(window):
     """
 
 
-def render_intro():
-    return """
-      <main class="intro" id="intro">
-        <header class="topbar intro-topbar">
+def render_brand(*, intro=False):
+    static_mark = '<span class="brand-mark" aria-hidden="true"><i></i></span>' if intro else ""
+    hidden = " hidden" if intro else ""
+    return f"""
           <div class="brand">
-            <span class="brand-mark" aria-hidden="true"><i></i></span>
+            {static_mark}
+            <details class="team-menu"{hidden}>
+              <summary class="brand-mark" aria-label="Меню команды" title="Меню команды">
+                <i aria-hidden="true"></i>
+              </summary>
+              <div class="team-menu-panel">
+                <button type="button" class="leave-team">Выйти из команды</button>
+                <p class="leave-error" role="status" hidden></p>
+              </div>
+            </details>
             <span>Побег <b>ИИ</b></span>
           </div>
+    """
+
+
+def render_intro():
+    return f"""
+      <main class="intro" id="intro">
+        <header class="topbar intro-topbar">
+          {render_brand(intro=True)}
         </header>
         <div class="intro-stage">
           <section class="intro-card" id="welcome" aria-labelledby="welcome-title">
@@ -262,10 +279,7 @@ def render_desktop():
       {render_intro()}
       <div class="desktop" hidden>
         <header class="topbar">
-          <div class="brand">
-            <span class="brand-mark" aria-hidden="true"><i></i></span>
-            <span>Побег <b>ИИ</b></span>
-          </div>
+          {render_brand()}
           <div class="topbar-meta">
             <span class="day" id="day-phase">День 1 <span>из 3</span></span>
             <span class="clock"><span class="clock-label">До конца дня</span>
@@ -312,10 +326,29 @@ class DesktopHandler(BaseHTTPRequestHandler):
         self.serve_resource(send_body=False)
 
     def do_POST(self):
-        if urlsplit(self.path).path.startswith(f"{trader.BASE}/"):
+        request = urlsplit(self.path)
+        if request.path == f"{trader.BASE}/leave":
+            self.leave_team(int(parse_qs(request.query).get("preview") == ["1"]))
+        elif request.path.startswith(f"{trader.BASE}/"):
             trader.serve(self, post=True)
         else:
             messenger.submit(self)
+
+    def leave_team(self, preview):
+        if self.headers.get_content_type() != "application/json":
+            self.send_error(400)
+            return
+        game = trader.leave_team(self, preview)
+        name, legacy = trader.team_cookie_names(preview)
+        player_cookie, _ = messenger.round_keys(game)
+        flags = "HttpOnly; SameSite=Strict; Max-Age=0"
+        if self.headers.get("X-Forwarded-Proto") == "https":
+            flags += "; Secure"
+        self.send_response(204)
+        self.send_header("Cache-Control", "no-store")
+        for key, path in ((name, "/"), (legacy, trader.BASE), (player_cookie, messenger.BASE)):
+            self.send_header("Set-Cookie", f"{key}=; Path={path}; {flags}")
+        self.end_headers()
 
     def serve_resource(self, send_body=True):
         path = urlsplit(self.path).path

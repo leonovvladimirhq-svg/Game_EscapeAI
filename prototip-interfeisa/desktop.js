@@ -265,6 +265,8 @@ const welcomeForm = document.querySelector("#welcome-form");
 const welcomeButton = document.querySelector("#accept-welcome");
 const teamName = document.querySelector("#team-name");
 const desktopTeam = document.querySelector("#desktop-team");
+const introTeamMenu = intro.querySelector(".team-menu");
+const introBrandMark = intro.querySelector(".brand > .brand-mark");
 const teamError = document.querySelector("#team-error");
 const preview = new URLSearchParams(location.search).get("proverka") === "magazin";
 const sessionKey = preview ? "escape-ai-shop-preview" : "escape-ai-day-one";
@@ -313,6 +315,8 @@ function updateTrader(state) {
   const previous = team;
   team = state.team;
   teamName.readOnly = Boolean(team?.nickname);
+  introTeamMenu.hidden = !teamName.readOnly;
+  introBrandMark.hidden = teamName.readOnly;
   if (team?.nickname) {
     teamName.value = team.nickname;
     desktopTeam.textContent = `Команда «${team.nickname}»`;
@@ -549,6 +553,37 @@ function saveIntroProgress(value) {
   } catch {
     // В браузере с отключённым хранилищем экран и таймер работают до обновления.
   }
+}
+
+for (const menu of document.querySelectorAll(".team-menu")) {
+  const summary = menu.querySelector("summary");
+  const button = menu.querySelector(".leave-team");
+  const error = menu.querySelector(".leave-error");
+  document.addEventListener("click", (event) => {
+    if (menu.open && !menu.contains(event.target)) menu.open = false;
+  });
+  menu.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && menu.open) {
+      menu.open = false;
+      summary.focus();
+    }
+  });
+  button.addEventListener("click", async () => {
+    button.disabled = true;
+    message(error, "");
+    try {
+      const response = await fetch(`/api/trader/leave${preview ? "?preview=1" : ""}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+      });
+      if (!response.ok) throw new Error(networkError);
+      saveIntroProgress("");
+      location.reload();
+    } catch {
+      message(error, "Не удалось выйти из команды. Попробуйте ещё раз.");
+      button.disabled = false;
+    }
+  });
 }
 
 function openLetter() {

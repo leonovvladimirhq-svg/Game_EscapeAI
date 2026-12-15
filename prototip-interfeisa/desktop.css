@@ -152,6 +152,35 @@ button { color: inherit; cursor: pointer; }
   background: currentColor;
   border-radius: 1px;
 }
+.team-menu { position: relative; }
+.team-menu summary { list-style: none; cursor: pointer; }
+.team-menu summary::-webkit-details-marker { display: none; }
+.team-menu summary:hover, .team-menu[open] summary { border-color: var(--mint); background: #1b4246; }
+.team-menu-panel {
+  position: absolute;
+  z-index: 110;
+  inset: calc(100% + 8px) auto auto 0;
+  width: min(230px, calc(100vw - 32px));
+  padding: 5px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #102127;
+  box-shadow: 0 12px 30px #040d12bf;
+  white-space: normal;
+}
+.leave-team {
+  width: 100%;
+  min-height: 42px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  text-align: left;
+  font-size: .95rem;
+}
+.leave-team:hover:not(:disabled) { background: #1d3e43; }
+.leave-team:disabled { opacity: .65; cursor: wait; }
+.leave-error { margin: 4px 10px 6px; color: var(--amber); font-size: .85rem; font-weight: 400; }
 .topbar-meta {
   gap: clamp(12px, 3vw, 34px);
   font: .875rem var(--mono);
