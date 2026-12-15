@@ -214,6 +214,20 @@ def render(page, vote, unlocked, query, db):
         content = investigation(vote, results)
     elif page == "evidence":
         content = evidence(unlocked)
+    elif page == "teams":
+        content = """
+            <p class="team-chat-status" id="chat-status" role="status">Подключаемся к чату…</p>
+            <section id="team-chat" aria-label="Переписка команд" hidden>
+              <p class="chat-team" id="chat-team"></p>
+              <ol class="chat-messages" id="chat-messages" aria-label="Сообщения команд"></ol>
+              <p id="chat-empty">Пока никто не написал.</p>
+              <form id="chat-form" class="chat-form">
+                <label class="sr-only" for="chat-input">Сообщение командам</label>
+                <input id="chat-input" maxlength="250" placeholder="Напишите сообщение" required>
+                <button type="submit">Отправить</button>
+              </form>
+            </section>
+        """
     else:
         content = """
             <article class="post">
@@ -230,6 +244,7 @@ def render(page, vote, unlocked, query, db):
   <title>{PAGES[page]} — Мессенджер «Побега ИИ»</title>
   <link rel="icon" href="data:,">
   <script>if (window.self !== window.top) document.documentElement.classList.add("embedded");</script>
+  {'<script src="/messenger.js" defer></script>' if page == "teams" else ""}
   <link rel="stylesheet" href="/messenger.css">
 </head>
 <body>
@@ -242,20 +257,6 @@ def render(page, vote, unlocked, query, db):
       <div class="conversation">{feedback}{content}</div>
     </main>
   </div>
-    elif page == "teams":
-        content = """
-            <p class="team-chat-status" id="chat-status" role="status">Подключаемся к чату…</p>
-            <section id="team-chat" aria-label="Переписка команд" hidden>
-              <p class="chat-team" id="chat-team"></p>
-              <ol class="chat-messages" id="chat-messages" aria-label="Сообщения команд"></ol>
-              <p id="chat-empty">Пока никто не написал.</p>
-              <form id="chat-form" class="chat-form">
-                <label class="sr-only" for="chat-input">Сообщение командам</label>
-                <input id="chat-input" maxlength="250" placeholder="Напишите сообщение" required>
-                <button type="submit">Отправить</button>
-              </form>
-            </section>
-        """
 </body>
 </html>"""
 
@@ -277,7 +278,6 @@ def serve(handler, send_body):
         """, (VOTING_ROUND, token)).fetchone()
         vote, unlocked = state or (None, False)
         if page == "channel" and not unlocked:
-  {'<script src="/messenger.js" defer></script>' if page == "teams" else ""}
             redirect(handler, "evidence")
             return
         if state is None and send_body:
