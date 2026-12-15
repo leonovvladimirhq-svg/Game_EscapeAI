@@ -1,0 +1,235 @@
+[
+  {
+    "id": 1,
+    "title": "Франциск на площади Святого Петра",
+    "alt": "Человек в белом одеянии на фоне фасада и толпы.",
+    "width": 800,
+    "height": 1200,
+    "source": "https://commons.wikimedia.org/wiki/File:Pope_Francis_Vatican_05_2018_0304.jpg",
+    "credit": "Mariordo (Mario Roberto Durán Ortiz)",
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0"
+  },
+  {
+    "id": 2,
+    "title": "Джон Янг в прыжке на Луне",
+    "alt": "Астронавт, флаг и лунный модуль.",
+    "width": 1200,
+    "height": 1200,
+    "source": "https://commons.wikimedia.org/wiki/File:John_W._Young_on_the_Moon.jpg",
+    "credit": "Charlie Duke / NASA",
+    "license": "Общественное достояние"
+  },
+  {
+    "id": 3,
+    "title": "«The Electrician», Борис Эльдагсен",
+    "alt": "Две женщины и светлые царапины на тёмном фоне.",
+    "width": 547,
+    "height": 934,
+    "source": "https://commons.wikimedia.org/wiki/File:EldagsenElectrician.jpg",
+    "credit": "Boris Eldagsen",
+    "license": "Общественное достояние (отметка PD-AI на Commons)",
+    "case": {
+      "level": "сложный",
+      "url": "https://www.cbsnews.com/news/artificial-intelligence-photo-competition-won-rejected-award-ai-boris-eldagsen-sony-world-photography-awards/",
+      "note": "Стилизация под старый портрет «The Electrician» победила в открытой творческой категории Sony World Photography Awards в 2023 году. Борис Эльдагсен отказался от награды. Организаторы говорили, что знали об участии ИИ до объявления победителя."
+    }
+  },
+  {
+    "id": 4,
+    "title": "Вывеска Hollywood на закате",
+    "alt": "Вывеска на холме в ярком свете заката.",
+    "width": 1200,
+    "height": 800,
+    "source": "https://commons.wikimedia.org/wiki/File:White_sunset_next_to_Hollywood_sign_%28Unsplash%29.jpg",
+    "credit": "Florian Klauer florianklauer",
+    "license": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/deed.en"
+  },
+  {
+    "id": 5,
+    "title": "Харрисон Шмитт собирает образцы на Луне",
+    "alt": "Большой камень на лунном грунте.",
+    "width": 1200,
+    "height": 848,
+    "source": "https://commons.wikimedia.org/wiki/File:Apollo_17_Astronaut_Harrison_Schmitt_Collects_Lunar_Rock_Samples_%283747526302%29.jpg",
+    "credit": "NASA / George Eastman Museum",
+    "license": "Нет известных ограничений",
+    "license_url": "https://www.flickr.com/commons/usage/"
+  },
+  {
+    "id": 6,
+    "title": "Архивный портрет двух сестёр",
+    "alt": "Две девочки в светлых платьях.",
+    "width": 689,
+    "height": 909,
+    "source": "https://commons.wikimedia.org/wiki/File:The_Sisters.jpg",
+    "credit": "Beatrice Tonnesen / Библиотека Конгресса США",
+    "license": "Общественное достояние"
+  },
+  {
+    "id": 7,
+    "title": "Папа Франциск в белом пуховике",
+    "alt": "Мужчина в белом пуховике и очках.",
+    "width": 980,
+    "height": 1200,
+    "source": "https://commons.wikimedia.org/wiki/File:Pope_Francis_in_puffy_winter_jacket.jpg",
+    "credit": "Pablo Xavier / Midjourney",
+    "license": "Общественное достояние (отметка PD-AI на Commons)",
+    "case": {
+      "level": "сложный",
+      "url": "https://fullfact.org/news/puffer-coat-pope-ai-generated/",
+      "note": "В марте 2023 года кадр разошёлся как фотография папы Франциска. Фактчекеры нашли раннюю публикацию в сообществе Midjourney. Реальный человек и знакомая манера съёмки помогли изображению выглядеть правдоподобно."
+    }
+  },
+  {
+    "id": 8,
+    "title": "Вывеска Hollywood со стороны обсерватории",
+    "alt": "Поросшие кустарником холмы и белая вывеска вдали.",
+    "width": 1200,
+    "height": 900,
+    "source": "https://commons.wikimedia.org/wiki/File:Hollywood_Sign_and_chaparral_hills_from_Griffith_Observatory.jpg",
+    "credit": "Z3lvs",
+    "license": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/deed.en"
+  },
+  {
+    "id": 9,
+    "title": "Астронавт верхом на лошади",
+    "alt": "Человек в скафандре верхом на белой лошади.",
+    "width": 1024,
+    "height": 1024,
+    "source": "https://commons.wikimedia.org/wiki/File:Astronaut_Riding_a_Horse_%28SD3.5%29.webp",
+    "credit": "VulcanSphere / Stable Diffusion 3.5",
+    "license": "CC0 1.0",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "case": {
+      "level": "разминка",
+      "note": "Лошадь без защиты в сцене, стилизованной под съёмку за пределами Земли, даёт повод проверить контекст. В карточке оригинала указан генератор Stable Diffusion 3.5."
+    }
+  },
+  {
+    "id": 10,
+    "title": "Бенедикт XVI в зимней накидке",
+    "alt": "Человек в красно-золотом одеянии на церемонии.",
+    "width": 859,
+    "height": 600,
+    "source": "https://commons.wikimedia.org/wiki/File:Beno%C3%AEt_xvi_manteau.jpg",
+    "credit": "Mangouste35",
+    "license": "CC BY-SA 3.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/3.0"
+  },
+  {
+    "id": 11,
+    "title": "Брюс Маккэндлесс в открытом космосе",
+    "alt": "Астронавт над голубым горизонтом Земли.",
+    "width": 1200,
+    "height": 1200,
+    "source": "https://commons.wikimedia.org/wiki/File:Bruce_McCandless_II_during_EVA_in_1984.jpg",
+    "credit": "NASA",
+    "license": "Общественное достояние"
+  },
+  {
+    "id": 12,
+    "title": "Настоящий пожар в холмах над Малибу",
+    "alt": "Склон с огнём и дымом над домами.",
+    "width": 1200,
+    "height": 885,
+    "source": "https://commons.wikimedia.org/wiki/File:Malibu_Fire_October_2007_%282%29.jpg",
+    "credit": "Ron Reiring",
+    "license": "CC BY 2.0",
+    "license_url": "https://creativecommons.org/licenses/by/2.0/"
+  },
+  {
+    "id": 13,
+    "title": "Портрет Доротеи Ланж",
+    "alt": "Женщина сидит на крыше автомобиля.",
+    "width": 1200,
+    "height": 1200,
+    "source": "https://commons.wikimedia.org/wiki/File:Dorothea_Lange_1936.jpg",
+    "credit": "Rondal Partridge",
+    "license": "Общественное достояние"
+  },
+  {
+    "id": 14,
+    "title": "Вывеска Hollywood в огне",
+    "alt": "Большие белые буквы над горящим склоном.",
+    "width": 985,
+    "height": 738,
+    "source": "https://commons.wikimedia.org/wiki/File:AI-generated_deepfake_hoax_image_of_the_Hollywood_sign_during_the_2025_California_wildfires.jpg",
+    "credit": "Автор генерации неизвестен",
+    "license": "Общественное достояние (отметка PD-AI на Commons)",
+    "case": {
+      "level": "сложный",
+      "url": "https://factcheck.afp.com/doc.afp.com.36TF3XJ",
+      "note": "Во время настоящих пожаров в Лос-Анджелесе в январе 2025 года в соцсетях распространялись изображения горящей вывески. Журналисты проверили её на месте: вывеска осталась цела. Проверьте именно утверждение о вывеске, поскольку пожары действительно были."
+    }
+  },
+  {
+    "id": 15,
+    "title": "Джеймс Ирвин рядом с луноходом",
+    "alt": "Астронавт и луноход на фоне горы.",
+    "width": 1200,
+    "height": 1200,
+    "source": "https://commons.wikimedia.org/wiki/File:Irwin_next_to_Rover_%289457462699%29.jpg",
+    "credit": "David R. Scott / NASA",
+    "license": "Нет известных ограничений",
+    "license_url": "https://www.flickr.com/commons/usage/"
+  },
+  {
+    "id": 16,
+    "title": "Франциск ловит флаг на аудиенции",
+    "alt": "Человек в белом ловит флаг на глазах у толпы.",
+    "width": 1200,
+    "height": 855,
+    "source": "https://commons.wikimedia.org/wiki/File:Pope_Francis_catching_a_flag_during_the_Papal_Audience.jpg",
+    "credit": "Franck Michel",
+    "license": "CC BY 2.0",
+    "license_url": "https://creativecommons.org/licenses/by/2.0"
+  },
+  {
+    "id": 17,
+    "title": "«Мать-переселенка», Доротея Ланж",
+    "alt": "Женщина с детьми на чёрно-белом портрете.",
+    "width": 970,
+    "height": 1200,
+    "source": "https://commons.wikimedia.org/wiki/File:Migrant_Mother%2C_Nipomo%2C_California_%283588771589%29.jpg",
+    "credit": "Dorothea Lange",
+    "license": "Общественное достояние"
+  },
+  {
+    "id": 18,
+    "title": "Ливень на Луне",
+    "alt": "Астронавт под зонтом под струями дождя.",
+    "width": 1018,
+    "height": 1200,
+    "source": "https://commons.wikimedia.org/wiki/File:A_soaking_wet_astronaut_holding_a_white_umbrella_walks_in_the_pouring_rain_on_surface_of_the_moon.png",
+    "credit": "Cameron Butler / DALL·E 2",
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "case": {
+      "level": "разминка",
+      "note": "Зонт и ливень плохо сочетаются с лунной обстановкой. В карточке оригинала автор указал DALL·E 2 и описал сцену как дождь на Луне."
+    }
+  },
+  {
+    "id": 19,
+    "title": "Базз Олдрин рядом с лунным модулем",
+    "alt": "Астронавт в скафандре стоит на сером грунте.",
+    "width": 672,
+    "height": 1200,
+    "source": "https://commons.wikimedia.org/wiki/File:Buzz_Aldrin_Apollo_Spacesuit.jpg",
+    "credit": "NASA /Neil Armstrong",
+    "license": "Общественное достояние"
+  },
+  {
+    "id": 20,
+    "title": "Юджин Сернан у лунохода",
+    "alt": "Луноход и астронавт на фоне тёмного неба.",
+    "width": 1195,
+    "height": 1200,
+    "source": "https://commons.wikimedia.org/wiki/File:Apollo_17_Cernan_and_the_lunar_rover_AS17-147-22576HR.jpg",
+    "credit": "NASA",
+    "license": "Общественное достояние"
+  }
+]

@@ -12,6 +12,7 @@ import sqlite3
 from urllib.parse import parse_qs, urlencode, urlsplit
 
 import trader
+import photo_gallery
 
 
 POSTS = dict(enumerate(json.loads(
@@ -223,12 +224,14 @@ def evidence(unlocked, attempted, preview):
 
 
 def render(page, vote, unlocked, query, db, voting, preview, attempted):
+    active_page = "evidence" if page == "gallery" else page
+    title = "Фотогалерея" if page == "gallery" else PAGES[page]
     nav = []
     for key, label in PAGES.items():
         if key == "channel" and not unlocked:
             link = f'<span class="nav-item locked">{label}<small>После сверки кадра</small></span>'
         else:
-            current = ' aria-current="page"' if page == key else ""
+            current = ' aria-current="page"' if active_page == key else ""
             link = f'<a class="nav-item" href="{page_url(key, preview)}"{current}>{label}</a>'
         nav.append(link)
     notices = {
@@ -242,7 +245,12 @@ def render(page, vote, unlocked, query, db, voting, preview, attempted):
         results = results_html(db, voting, preview) if vote is not None and query.get("results") == ["1"] else ""
         content = investigation(vote, results, preview)
     elif page == "evidence":
-        content = evidence(unlocked, attempted, preview)
+        content = (
+            f'<p><a class="action" href="{page_url("gallery", preview)}">Открыть фотогалерею</a></p>'
+            f'{evidence(unlocked, attempted, preview)}'
+        )
+    elif page == "gallery":
+        content = photo_gallery.render(query, preview)
     elif page == "teams":
         content = """
             <p class="team-chat-status" id="chat-status" role="status">Подключаемся к чату…</p>
@@ -270,7 +278,7 @@ def render(page, vote, unlocked, query, db, voting, preview, attempted):
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{PAGES[page]} — Мессенджер «Побега ИИ»</title>
+  <title>{title} — Мессенджер «Побега ИИ»</title>
   <link rel="icon" href="data:,">
   <script>if (window.self !== window.top) document.documentElement.classList.add("embedded");</script>
   {'<script src="/messenger.js" defer></script>' if page == "teams" else ""}
@@ -282,7 +290,7 @@ def render(page, vote, unlocked, query, db, voting, preview, attempted):
   <div class="layout">
     <nav aria-label="Чаты мессенджера">{"".join(nav)}</nav>
     <main>
-      <header class="channel-head"><h1>{PAGES[page]}</h1></header>
+      <header class="channel-head"><h1>{title}</h1></header>
       <div class="conversation">{feedback}{content}</div>
     </main>
   </div>
@@ -293,7 +301,7 @@ def render(page, vote, unlocked, query, db, voting, preview, attempted):
 def serve(handler, send_body):
     url = urlsplit(handler.path)
     page = url.path[len(BASE):].strip("/") or "investigation"
-    if page not in PAGES:
+    if page not in PAGES and page != "gallery":
         handler.send_error(404)
         return
     query = parse_qs(url.query)

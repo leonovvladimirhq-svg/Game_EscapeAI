@@ -152,6 +152,35 @@ th, td { padding: .4rem; border-bottom: 1px solid var(--line); text-align: left;
 .embedded .top { display: none; }
 .embedded .layout { min-height: 100vh; max-width: none; margin: 0; padding: 0; }
 .embedded nav, .embedded main { border-radius: 0; }
+.gallery-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: .75rem;
+  margin: 1rem 0;
+}
+.gallery-card {
+  display: block;
+  padding: .5rem;
+  border: 1px solid var(--line);
+  border-radius: .6rem;
+  background: var(--card);
+  overflow-wrap: anywhere;
+}
+.gallery-card:has(input:checked) { border-color: var(--accent); }
+.gallery-image { display: block; border-radius: .35rem; }
+.gallery-card img {
+  display: block;
+  width: 100%;
+  height: clamp(165px, 28vw, 255px);
+  object-fit: contain;
+  background: var(--background);
+  border-radius: .35rem;
+}
+.gallery-card > label { display: flex; align-items: center; gap: .45rem; padding: .5rem .3rem .1rem; }
+.gallery-card input { width: 1.15rem; height: 1.15rem; accent-color: var(--accent); }
+.gallery-card h2 { margin: .55rem 0 .25rem; font-size: 1rem; }
+.gallery-card p, .gallery-credits p { margin: .35rem 0; }
+.gallery-credit, .gallery-credits p { color: var(--muted); font-size: .85rem; }
 
 @media (max-width: 42rem) {
   .layout { grid-template-columns: minmax(0, 1fr); margin: .5rem auto; padding: 0 .5rem; }

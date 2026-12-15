@@ -8,6 +8,7 @@ from urllib.parse import parse_qs, urlsplit
 import webbrowser
 
 import messenger
+import photo_gallery
 import trader
 
 
@@ -21,6 +22,7 @@ ASSETS = {
     "/robot-torgovets.webp": ("robot-torgovets.webp", "image/webp"),
     "/vedushchiy": ("vedushchiy.html", "text/html"),
     "/vedushchiy.js": ("vedushchiy.js", "text/javascript"),
+    **photo_gallery.ASSETS,
 }
 
 
