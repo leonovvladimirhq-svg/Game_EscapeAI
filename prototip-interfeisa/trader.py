@@ -13,22 +13,31 @@ from urllib.parse import parse_qs, urlsplit
 
 
 BASE = "/api/trader"
-PRODUCTS = ("Товар 1", "Товар 2", "Товар 3", "Товар 4")
-PRICE = 1
+PRODUCTS = {
+    1: ("Замедление времени", 1, "+10 минут к следующему дню команды сразу после покупки."),
+    2: ("Архивная копия", 2, "Фрагменты запросов модели для поиска похожих сообщений и изображений."),
+    3: ("Попытка №2 на поиск улик", 2, "Одна дополнительная сверка фото-улики после разрешения ведущего."),
+    4: ("Зашифрованный SSD", 3, "Носитель с дополнительными логами ИИ."),
+}
 DAY = 50 * 60
 NIGHT = 10 * 60
+EXTRA_TIME = 10 * 60
+PHOTO_TIMES = {1: "18:20", 2: "18:45", 3: "19:10"}
+PHOTO_REFERENCE = "18:45"
 REWARD_TEXT = {
     "age": "угадала возраст торговца",
     "desktop": "нашла пасхалку на рабочем столе",
+    "post": "подтвердила находку в ленте",
+    "photo": "подтвердила фото-улику",
 }
 
 
 def shop_html():
     cards = "".join(
-        f'<article class="shop-product"><h4>{title}</h4>'
-        f'<span><i class="ram-icon" aria-hidden="true"></i> {PRICE} ОЗУ</span>'
+        f'<article class="shop-product"><h4>{title}</h4><p>{description}</p>'
+        f'<span><i class="ram-icon" aria-hidden="true"></i> {price} ОЗУ</span>'
         f'<button type="button" data-buy="{index}" aria-label="Купить: {title}">Купить</button></article>'
-        for index, title in enumerate(PRODUCTS, 1)
+        for index, (title, price, description) in PRODUCTS.items()
     )
     return f"""
         <p class="quiet-note" id="shop-closed">Магазин открывается ночью, после окончания дня.</p>
@@ -70,7 +79,11 @@ def connect():
     directory = Path(os.environ.get("STATE_DIRECTORY") or Path(__file__).resolve().parent)
     db = sqlite3.connect(directory / "trader.sqlite3")
     db.row_factory = sqlite3.Row
-    with db:
+    return db
+
+
+def initialize():
+    with closing(connect()) as db, db:
         db.executescript("""
             CREATE TABLE IF NOT EXISTS trader_teams (
                 token TEXT PRIMARY KEY, preview INTEGER NOT NULL,
@@ -80,28 +93,54 @@ def connect():
                 id INTEGER PRIMARY KEY, token TEXT NOT NULL, source TEXT NOT NULL,
                 UNIQUE(token, source)
             );
-            CREATE TABLE IF NOT EXISTS trader_purchases (
-                token TEXT NOT NULL, product INTEGER NOT NULL, price INTEGER NOT NULL,
-                PRIMARY KEY(token, product)
-            );
             CREATE TABLE IF NOT EXISTS team_messages (
                 id INTEGER PRIMARY KEY,
                 token TEXT NOT NULL,
                 body TEXT NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS game_rounds (
+                preview INTEGER PRIMARY KEY, number INTEGER NOT NULL DEFAULT 1,
+                day INTEGER NOT NULL DEFAULT 1, day_started REAL NOT NULL DEFAULT 0
+            );
+            INSERT OR IGNORE INTO game_rounds (preview) VALUES (0), (1);
+            CREATE TABLE IF NOT EXISTS trader_orders (
+                token TEXT NOT NULL, product INTEGER NOT NULL, price INTEGER NOT NULL,
+                status TEXT NOT NULL, bonus_day INTEGER,
+                PRIMARY KEY(token, product)
+            );
+            CREATE TABLE IF NOT EXISTS photo_attempts (
+                token TEXT NOT NULL, attempt INTEGER NOT NULL, correct INTEGER NOT NULL,
+                PRIMARY KEY(token, attempt)
+            );
         """)
-    return db
+        # У команд старого прототипа сохраняются имена и награды первого прогона.
+        columns = {row["name"] for row in db.execute("PRAGMA table_info(trader_teams)")}
+        if "round" not in columns:
+            db.execute("BEGIN IMMEDIATE")
+            columns = {row["name"] for row in db.execute("PRAGMA table_info(trader_teams)")}
+            if "round" not in columns:
+                db.execute("ALTER TABLE trader_teams ADD COLUMN round INTEGER NOT NULL DEFAULT 1")
 
 
-def phase(team, now):
+def game_round(db, preview):
+    return db.execute("SELECT * FROM game_rounds WHERE preview = ?", (preview,)).fetchone()
+
+
+def phase(db, team, game, now):
     if not team["started"]:
         return "setup", None
-    remaining = team["started"] + DAY - now
     if team["preview"]:
         return "night", None
+    day = game["day"]
+    start = team["started"] if day == 1 else game["day_started"]
+    bonus = db.execute(
+        "SELECT 1 FROM trader_orders WHERE token = ? AND product = 1 AND bonus_day = ?",
+        (team["token"], day),
+    ).fetchone()
+    remaining = start + DAY + (EXTRA_TIME if bonus else 0) - now
     if remaining > 0:
         return "day", remaining
-    if remaining + NIGHT > 0:
+    if day < 3 and remaining + NIGHT > 0:
         return "night", remaining + NIGHT
     return "waiting", 0
 
@@ -111,9 +150,9 @@ def wallet(db, token):
         "SELECT source FROM trader_rewards WHERE token = ?", (token,)
     )]
     purchases = list(db.execute(
-        "SELECT product, price FROM trader_purchases WHERE token = ?", (token,)
+        "SELECT product, price, status, bonus_day FROM trader_orders WHERE token = ? ORDER BY product", (token,)
     ))
-    return rewards, [row["product"] for row in purchases], len(rewards) - sum(
+    return rewards, purchases, len(rewards) - sum(
         row["price"] for row in purchases
     )
 
@@ -126,40 +165,197 @@ def team_name(data):
     return name if re.fullmatch(r"[\w .-]{1,24}", name) and any(c.isalnum() for c in name) else None
 
 
-def apply_action(db, team, action, data):
+def age_claim(db, game):
+    return db.execute("""
+        SELECT r.token FROM trader_rewards AS r JOIN trader_teams AS t ON t.token = r.token
+        WHERE r.source = 'age' AND t.preview = ? AND t.round = ? ORDER BY r.id LIMIT 1
+    """, (game["preview"], game["number"])).fetchone()
+
+
+def award(db, token, source):
+    added = db.execute(
+        "INSERT OR IGNORE INTO trader_rewards (token, source) VALUES (?, ?)", (token, source)
+    )
+    return "rewarded" if added.rowcount else "already_rewarded"
+
+
+def save_photo_attempt(db, token, attempt, choice):
+    correct = PHOTO_TIMES.get(choice) == PHOTO_REFERENCE
+    result = db.execute(
+        "INSERT OR IGNORE INTO photo_attempts (token, attempt, correct) VALUES (?, ?, ?)",
+        (token, attempt, correct),
+    )
+    return ("correct" if correct else "wrong") if result.rowcount else "attempt_used"
+
+
+def apply_action(db, team, game, action, data):
     token = team["token"]
 
-    if action in ("guess", "buy") and phase(team, time.time())[0] != "night":
+    if action in ("guess", "buy") and phase(db, team, game, time.time())[0] != "night":
         return "closed"
     if action == "guess":
+        winner = age_claim(db, game)
+        if winner:
+            return "already_rewarded" if winner["token"] == token else "age_closed"
         age = data.get("age")
         if type(age) is not int or not 1 <= age <= 1000:
             return "invalid_age"
         if age != 67:
             return "wrong_age"
-    if action in ("guess", "discover"):
-        if not team["nickname"]:
-            return "name_required"
-        source = "age" if action == "guess" else "desktop"
-        inserted = db.execute(
-            "INSERT OR IGNORE INTO trader_rewards (token, source) VALUES (?, ?)", (token, source)
-        )
-        return "rewarded" if inserted.rowcount else "already_rewarded"
+        return award(db, token, "age")
+    if action == "discover":
+        return award(db, token, "desktop")
+    if action == "retake":
+        choice = data.get("choice")
+        if type(choice) is not int or choice not in PHOTO_TIMES:
+            return "invalid_choice"
+        used = db.execute("""
+            UPDATE trader_orders SET status = 'used'
+            WHERE token = ? AND product = 3 AND status = 'open'
+        """, (token,))
+        return save_photo_attempt(db, token, 2, choice) if used.rowcount else "unavailable"
+    product = data.get("product")
+    if type(product) is not int or product not in PRODUCTS:
+        return "invalid_product"
     if action == "buy":
-        product = data.get("product")
-        if type(product) is not int or not 1 <= product <= len(PRODUCTS):
-            return "invalid_product"
         _, purchased, balance = wallet(db, token)
-        if product in purchased:
+        if any(row["product"] == product for row in purchased):
             return "already_bought"
-        if balance < PRICE:
+        price = PRODUCTS[product][1]
+        if balance < price:
             return "insufficient"
         db.execute(
-            "INSERT INTO trader_purchases (token, product, price) VALUES (?, ?, ?)",
-            (token, product, PRICE),
+            "INSERT INTO trader_orders (token, product, price, status, bonus_day) VALUES (?, ?, ?, ?, ?)",
+            (token, product, price, "applied" if product == 1 else "owned",
+             game["day"] + 1 if product == 1 else None),
         )
         return "bought"
-    return "ok"
+    if action == "use":
+        owned = db.execute("""
+            SELECT 1 FROM trader_orders WHERE token = ? AND product = ? AND status = 'owned'
+        """, (token, product)).fetchone()
+        if not owned:
+            return "unavailable"
+        if product == 3:
+            first = db.execute(
+                "SELECT correct FROM photo_attempts WHERE token = ? AND attempt = 1", (token,)
+            ).fetchone()
+            if first is None:
+                return "initial_required"
+            if first["correct"]:
+                return "photo_completed"
+        result = db.execute("""
+            UPDATE trader_orders SET status = 'pending'
+            WHERE token = ? AND product = ? AND status = 'owned'
+        """, (token, product))
+        return "requested" if result.rowcount else "unavailable"
+    return "unavailable"
+
+
+def inventory_content(db, token, product):
+    order = db.execute(
+        "SELECT status FROM trader_orders WHERE token = ? AND product = ?", (token, product)
+    ).fetchone()
+    if not order or order["status"] not in ("open", "used"):
+        return None
+    if product == 2:
+        return {"sections": [
+            {"title": "Сообщения", "text": "«Напиши короткий пост по мотивам заметки. Добавь конкретную деталь…» Проверь, есть ли эта деталь в исходной публикации."},
+            {"title": "Изображения", "text": "«Сделай изображение похожим на фото для публикации. Сохрани общую сцену…» Сравни кадр с оригиналом и сверь подпись."},
+        ]}
+    if product == 3:
+        attempt = db.execute(
+            "SELECT correct FROM photo_attempts WHERE token = ? AND attempt = 2", (token,)
+        ).fetchone()
+        return {"reference": PHOTO_REFERENCE, "choices": PHOTO_TIMES,
+                "result": None if attempt is None else bool(attempt["correct"])}
+    if product == 4:
+        return {"sections": [{"title": "Диск зашифрован", "text": "Ключ и расширенные логи появятся в следующей версии расследования."}]}
+    return None
+
+
+def read_cookie(handler, name):
+    cookies = SimpleCookie()
+    try:
+        cookies.load(handler.headers.get("Cookie", ""))
+    except CookieError:
+        return ""
+    return cookies[name].value if name in cookies else ""
+
+
+def select_team(db, token, game):
+    return db.execute("""
+        SELECT * FROM trader_teams WHERE token = ? AND preview = ? AND round = ?
+    """, (token, game["preview"], game["number"])).fetchone()
+
+
+def team_cookie(handler, preview):
+    name = "gameai_preview" if preview else "gameai_team"
+    legacy = "trader_preview" if preview else "trader_team"
+    current = read_cookie(handler, name)
+    return name, current, current or read_cookie(handler, legacy)
+
+
+def host_view(db, game, action, data):
+    preview, number, day = game["preview"], game["number"], game["day"]
+    teams = db.execute("""
+        SELECT rowid AS id, * FROM trader_teams WHERE preview = ? AND round = ? AND started > 0
+        ORDER BY nickname, token
+    """, (preview, number)).fetchall()
+    now = time.time()
+    next_ready = not preview and day < 3 and bool(teams) and all(
+        phase(db, team, game, now)[0] == "waiting" for team in teams
+    )
+    result = "ok"
+    if action != "host-state" and data.get("round") != number:
+        action, result = "host-state", "session_changed"
+    if action == "host-reset":
+        db.execute("""
+            UPDATE game_rounds SET number = number + 1, day = 1, day_started = 0 WHERE preview = ?
+        """, (preview,))
+        return host_view(db, game_round(db, preview), "host-state", {})
+    if action == "host-next":
+        if not next_ready:
+            result = "day_not_ready"
+        else:
+            db.execute("UPDATE game_rounds SET day = day + 1, day_started = ? WHERE preview = ?", (now, preview))
+            return host_view(db, game_round(db, preview), "host-state", {})
+    if action in ("host-approve", "host-award"):
+        team = next((team for team in teams if team["id"] == data.get("team")), None)
+        if team is None:
+            result = "unavailable"
+        elif action == "host-award":
+            source = data.get("source")
+            result = award(db, team["token"], source) if source in ("post", "photo") else "unavailable"
+        else:
+            product = data.get("product")
+            if type(product) is not int or product not in (2, 3, 4):
+                result = "unavailable"
+            else:
+                updated = db.execute("""
+                    UPDATE trader_orders SET status = 'open'
+                    WHERE token = ? AND product = ? AND status = 'pending'
+                """, (team["token"], product))
+                result = "opened" if updated.rowcount else "unavailable"
+    pending = db.execute("""
+        SELECT t.rowid AS team, t.nickname, o.product FROM trader_orders AS o
+        JOIN trader_teams AS t ON t.token = o.token
+        WHERE t.preview = ? AND t.round = ? AND o.status = 'pending' ORDER BY o.rowid
+    """, (preview, number))
+    return {
+        "result": result, "round": number, "day": day, "next_ready": next_ready,
+        "pending": [{**dict(row), "title": PRODUCTS[row["product"]][0]} for row in pending],
+        "teams": [{"team": team["id"], "nickname": team["nickname"],
+                   "rewards": wallet(db, team["token"])[0]} for team in teams],
+    }
+
+
+def host_authorized(handler):
+    key = os.environ.get("GAMEAI_HOST_CODE")
+    if not key:
+        return False
+    supplied = handler.headers.get("Authorization", "").encode("utf-8")
+    return secrets.compare_digest(supplied, f"Bearer {key}".encode("utf-8"))
 
 
 def chat_view(db, team, post, data):
@@ -176,29 +372,38 @@ def chat_view(db, team, post, data):
     rows = db.execute("""
         SELECT m.id, m.body, t.nickname
         FROM team_messages AS m JOIN trader_teams AS t ON t.token = m.token
-        WHERE t.preview = ? ORDER BY m.id DESC LIMIT 50
-    """, (team["preview"],)).fetchall()
+        WHERE t.preview = ? AND t.round = ? ORDER BY m.id DESC LIMIT 50
+    """, (team["preview"], team["round"])).fetchall()
     return {"result": result, "team": team["nickname"], "messages": [dict(row) for row in reversed(rows)]}
 
 
-def view(db, team, preview, result):
-    state = {"result": result, "total": len(REWARD_TEXT), "team": None, "events": []}
+def view(db, team, game, result):
+    state = {"result": result, "round": game["number"], "team": None, "events": []}
     if team is None:
         return state
-    current_phase, remaining = phase(team, time.time())
+    current_phase, remaining = phase(db, team, game, time.time())
     rewards, purchased, balance = wallet(db, team["token"])
+    winner = age_claim(db, game)
     events = db.execute("""
         SELECT r.id, r.source, t.nickname
         FROM trader_rewards AS r JOIN trader_teams AS t ON t.token = r.token
-        WHERE t.preview = ? ORDER BY r.id DESC LIMIT 50
-    """, (preview,))
+        WHERE t.preview = ? AND t.round = ? ORDER BY r.id DESC LIMIT 50
+    """, (game["preview"], game["number"]))
     state["events"] = [
         {"id": row["id"], "text": f'Команда «{row["nickname"]}» {REWARD_TEXT[row["source"]]} и получила планку ОЗУ.'}
         for row in events
     ]
     state["team"] = {
         "nickname": team["nickname"], "phase": current_phase, "remaining": remaining,
-        "rewards": rewards, "purchased": purchased, "balance": balance,
+        "rewards": rewards, "purchased": [row["product"] for row in purchased], "balance": balance,
+        "day": game["day"], "age_claimed": bool(winner),
+        "age_won": bool(winner and winner["token"] == team["token"]),
+        "bonus_day": next((row["bonus_day"] for row in purchased if row["product"] == 1), None),
+        "inventory": [
+            {"product": row["product"], "title": PRODUCTS[row["product"]][0],
+             "status": row["status"]}
+            for row in purchased if row["product"] != 1
+        ],
     }
     return state
 
@@ -206,18 +411,20 @@ def view(db, team, preview, result):
 def serve(handler, *, post=False):
     request = urlsplit(handler.path)
     action = request.path[len(BASE) + 1:]
-    allowed = ("start", "name", "guess", "discover", "buy", "chat") if post else ("state", "chat")
+    allowed = (
+        ("start", "name", "guess", "discover", "buy", "use", "item", "retake", "chat",
+         "host-approve", "host-award", "host-next", "host-reset")
+        if post else ("state", "chat", "host-state")
+    )
     if action not in allowed:
         handler.send_error(404)
         return
     preview = int(parse_qs(request.query).get("preview") == ["1"])
-    cookie_name = "trader_preview" if preview else "trader_team"
-    cookies = SimpleCookie()
-    try:
-        cookies.load(handler.headers.get("Cookie", ""))
-    except CookieError:
-        cookies = SimpleCookie()
-    token = cookies[cookie_name].value if cookie_name in cookies else ""
+    host = action.startswith("host-")
+    if host and not host_authorized(handler):
+        handler.send_error(403)
+        return
+    cookie_name, current, token = team_cookie(handler, preview)
     data = {}
     if post:
         length = handler.headers.get("Content-Length", "")
@@ -241,10 +448,12 @@ def serve(handler, *, post=False):
         if post:
             # Проверка баланса, выдача наград и запись покупки выполняются под одной блокировкой.
             db.execute("BEGIN IMMEDIATE")
-        select_team = "SELECT * FROM trader_teams WHERE token = ? AND preview = ?"
-        team = db.execute(select_team, (token, preview)).fetchone()
+        game = game_round(db, preview)
+        team = None if host else select_team(db, token, game)
         result = "ok"
-        if action == "chat":
+        if host:
+            state = host_view(db, game, action, data)
+        elif action == "chat":
             state = chat_view(db, team, post, data)
         else:
             if action == "name":
@@ -254,12 +463,9 @@ def serve(handler, *, post=False):
                 elif team is None:
                     token = secrets.token_hex(16)
                     db.execute(
-                        "INSERT INTO trader_teams (token, preview, started, nickname) VALUES (?, ?, 0, ?)",
-                        (token, preview, name),
+                        "INSERT INTO trader_teams (token, preview, started, nickname, round) VALUES (?, ?, 0, ?, ?)",
+                        (token, preview, name, game["number"]),
                     )
-                    cookie = f"{cookie_name}={token}; Path={BASE}; HttpOnly; SameSite=Strict; Max-Age=2592000"
-                    if handler.headers.get("X-Forwarded-Proto") == "https":
-                        cookie += "; Secure"
                 elif team["nickname"] is None:
                     db.execute("UPDATE trader_teams SET nickname = ? WHERE token = ?", (name, token))
             elif action == "start":
@@ -267,9 +473,16 @@ def serve(handler, *, post=False):
                     result = "name_required"
                 elif not team["started"]:
                     db.execute("UPDATE trader_teams SET started = ? WHERE token = ?", (time.time(), token))
-            elif post:
-                result = apply_action(db, team, action, data) if team and team["started"] else "start_required"
+            elif post and action != "item":
+                result = apply_action(db, team, game, action, data) if team and team["started"] else "start_required"
             if post:
-                team = db.execute(select_team, (token, preview)).fetchone()
-            state = view(db, team, preview, result)
-    handler.send_resource(json.dumps(state).encode(), "application/json", True, cookie=cookie)
+                team = select_team(db, token, game)
+            state = view(db, team, game, result)
+            if action == "item":
+                product = data.get("product")
+                state["item"] = inventory_content(db, token, product) if team and type(product) is int else None
+        if team and current != token:
+            cookie = f"{cookie_name}={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=2592000"
+            if handler.headers.get("X-Forwarded-Proto") == "https":
+                cookie += "; Secure"
+    handler.send_resource(json.dumps(state, ensure_ascii=False).encode(), "application/json", True, cookie=cookie)

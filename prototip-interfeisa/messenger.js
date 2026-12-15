@@ -1,6 +1,6 @@
 "use strict";
 
-const endpoint = "/api/trader/chat";
+const endpoint = document.body.dataset.preview === "1" ? "/api/trader/chat?preview=1" : "/api/trader/chat";
 const chat = document.querySelector("#team-chat");
 const status = document.querySelector("#chat-status");
 const teamLabel = document.querySelector("#chat-team");
@@ -22,6 +22,8 @@ function showChat(state, scrollToEnd = false) {
   chat.hidden = !state.team;
   status.hidden = Boolean(state.team);
   if (!state.team) {
+    messages.replaceChildren();
+    latest = 0;
     status.textContent = "Чтобы писать в чат, укажите название команды и примите дело на рабочем столе.";
     return;
   }

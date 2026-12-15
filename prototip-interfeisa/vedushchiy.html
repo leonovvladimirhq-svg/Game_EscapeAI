@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/desktop.css">
+  <script src="/vedushchiy.js" defer></script>
+  <title>Ведущий — Побег ИИ</title>
+</head>
+<body>
+  <main class="host-page">
+    <h1>Панель ведущего</h1>
+    <form id="host-login">
+      <label for="host-code">Код ведущего</label>
+      <input id="host-code" type="password" autocomplete="current-password" required>
+      <button type="submit">Войти</button>
+    </form>
+    <p id="host-status" role="status" hidden></p>
+    <div id="host-panel" hidden>
+      <div class="host-actions">
+        <label for="host-mode">Режим</label>
+        <select id="host-mode">
+          <option value="game">Игра</option>
+          <option value="preview">Проверка магазина</option>
+        </select>
+        <button type="button" id="host-next" disabled>Открыть следующий день</button>
+        <button type="button" id="host-reset" class="host-danger">Сбросить игру</button>
+      </div>
+      <p id="host-session"></p>
+      <section aria-labelledby="requests-title">
+        <h2 id="requests-title">Запросы на использование</h2>
+        <p id="requests-empty">Запросов пока нет.</p>
+        <ul id="host-requests" aria-live="polite"></ul>
+      </section>
+      <section aria-labelledby="teams-title">
+        <h2 id="teams-title">Планки за проверенные улики</h2>
+        <p>Выдайте по одной планке после проверки поста и фото-улики каждой команды.</p>
+        <ul id="host-teams"></ul>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

@@ -254,6 +254,13 @@ const askMerchant = document.querySelector("#ask-merchant");
 const ageQuestion = document.querySelector("#merchant-question");
 const purchaseMessage = document.querySelector("#purchase-message");
 const buyButtons = [...document.querySelectorAll("[data-buy]")];
+const inventoryWindow = windows.find((entry) => entry.key === "inventory");
+const inventoryItems = document.querySelector("#inventory-items");
+const inventoryEmpty = document.querySelector("#inventory-empty");
+const inventoryStatus = document.querySelector("#inventory-status");
+const itemPanel = document.querySelector("#inventory-content");
+const itemTitle = document.querySelector("#item-title");
+const itemBody = document.querySelector("#item-body");
 const welcomeForm = document.querySelector("#welcome-form");
 const welcomeButton = document.querySelector("#accept-welcome");
 const teamName = document.querySelector("#team-name");
@@ -262,13 +269,16 @@ const teamError = document.querySelector("#team-error");
 const preview = new URLSearchParams(location.search).get("proverka") === "magazin";
 const sessionKey = preview ? "escape-ai-shop-preview" : "escape-ai-day-one";
 const networkError = "Связь с сервером прервалась. Попробуй ещё раз.";
-const ageSuccess = "Точно, 67! Спасибо, что напомнили. Вот вам планка из моего запаса.";
+const ageSuccess = "Точно, 67! Спасибо, что напомнили. Вы получили планку ОЗУ!";
 let team;
 let phaseDeadline = null;
 let requestInProgress = false;
 let refreshInProgress = false;
 let stateVersion = 0;
 let eventHead;
+let inventoryState = "";
+let pollTimer;
+let clockTimer;
 
 function message(element, value) {
   element.textContent = value;
@@ -282,8 +292,8 @@ function renderClock() {
   const night = team.phase === "night" && (remaining === null || remaining > 0);
   const day = team.phase === "day";
   const label = day ? "До конца дня" : "До конца ночи";
-  phaseLabel.textContent = preview ? "Проверка" : day ? "День 1 из 3" :
-    night ? "Ночь 1" : "Ожидание";
+  phaseLabel.textContent = preview ? "Проверка" : day ? `День ${team.day} из 3` :
+    night ? `Ночь ${team.day}` : team.day === 3 ? "Расследование завершено" : "Ожидание";
   clockLabel.textContent = label;
   countdown.setAttribute("aria-label", label);
   const clockHidden = remaining === null || team.phase === "waiting";
@@ -300,6 +310,7 @@ function renderClock() {
 }
 
 function updateTrader(state) {
+  const previous = team;
   team = state.team;
   teamName.readOnly = Boolean(team?.nickname);
   if (team?.nickname) {
@@ -307,25 +318,42 @@ function updateTrader(state) {
     desktopTeam.textContent = `Команда «${team.nickname}»`;
     desktopTeam.title = desktopTeam.textContent;
   }
-  if (!team) return;
+  if (!team) {
+    if (!desktop.hidden) {
+      saveIntroProgress("");
+      clearInterval(pollTimer);
+      clearInterval(clockTimer);
+      location.reload();
+    }
+    return;
+  }
   phaseDeadline = team.remaining === null ? null : performance.now() + team.remaining * 1000;
   renderClock();
-  document.querySelector("#ram-count").textContent = `${team.balance} / ${state.total}`;
+  document.querySelector("#ram-count").textContent = team.balance;
+  message(document.querySelector("#time-bonus"), team.bonus_day > team.day ?
+    `Бонус команды: день ${team.bonus_day} начнётся с 60:00.` : "");
   const discovered = team.rewards.includes("desktop");
   if (foundDiscovery !== discovered) {
     foundDiscovery = discovered;
     renderState();
   }
-  if (team.rewards.includes("age")) {
+  if (team.age_claimed) {
     askMerchant.hidden = true;
     ageQuestion.hidden = true;
-    message(ageMessage, ageSuccess);
+    message(ageMessage, team.age_won ? ageSuccess : "Другая команда уже напомнила роботу его возраст.");
   }
   for (const button of buyButtons) {
     const bought = team.purchased.includes(Number(button.dataset.buy));
     button.disabled = bought;
     button.textContent = bought ? "Куплено" : "Купить";
-    if (bought) button.setAttribute("aria-label", `Товар ${button.dataset.buy} куплен`);
+    if (bought) button.setAttribute("aria-label", `${button.closest("article").querySelector("h4").textContent} — куплено`);
+  }
+  renderInventory(team.inventory);
+  const approved = team.inventory.find((item) => item.status === "open" &&
+    previous?.inventory.some((old) => old.product === item.product && old.status === "pending"));
+  if (approved && !desktop.hidden) {
+    showToast(`Ведущий открыл предмет «${approved.title}».`);
+    openInventoryItem(approved);
   }
   const latest = state.events[0]?.id ?? 0;
   if (eventHead !== latest) {
@@ -342,7 +370,7 @@ function updateTrader(state) {
   }
 }
 
-async function traderRequest(action, data) {
+async function traderRequest(action, data, full = false) {
   const version = data === undefined ? stateVersion : ++stateVersion;
   const options = data === undefined ? {} : {
     method: "POST",
@@ -353,7 +381,7 @@ async function traderRequest(action, data) {
   if (!response.ok) throw new Error(networkError);
   const state = await response.json();
   if (version === stateVersion) updateTrader(state);
-  return state.result;
+  return full ? state : state.result;
 }
 
 async function runAction(action, data, onResult, onError) {
@@ -386,6 +414,7 @@ ageForm.addEventListener("submit", (event) => {
     if (result === "wrong_age") message(ageMessage, "М-м, было другое число. Попробуйте ещё.");
     if (result === "invalid_age") message(ageMessage, "Введите целое число от 1 до 1000.");
     if (result === "closed") showToast("Ночь закончилась. Магазин закрыт.");
+    if (result === "rewarded") showToast("Ура! Вы получили планку ОЗУ!");
   }, (error) => message(ageMessage, error));
 });
 
@@ -393,11 +422,105 @@ for (const button of buyButtons) {
   button.addEventListener("click", () => {
     const product = Number(button.dataset.buy);
     runAction("buy", { product }, (result) => {
-      if (result === "bought") message(purchaseMessage, `Товар ${product} куплен за одну планку ОЗУ.`);
-      if (result === "insufficient") message(purchaseMessage, "Для покупки нужна одна планка ОЗУ.");
+      if (result === "bought") {
+        message(purchaseMessage, product === 1 ?
+          `Бонус применён. День ${team.bonus_day} начнётся с 60:00.` :
+          "Предмет добавлен в инвентарь команды.");
+      }
+      if (result === "insufficient") message(purchaseMessage, "Для покупки не хватает планок ОЗУ.");
       if (result === "closed") showToast("Ночь закончилась. Магазин закрыт.");
     }, (error) => message(purchaseMessage, error));
   });
+}
+
+function renderInventory(items) {
+  const signature = JSON.stringify(items);
+  if (signature === inventoryState) return;
+  inventoryState = signature;
+  inventoryEmpty.hidden = Boolean(items.length);
+  inventoryItems.replaceChildren(...items.map((item) => {
+    const row = document.createElement("article");
+    const title = document.createElement("h3");
+    const button = document.createElement("button");
+    row.className = "inventory-item";
+    title.textContent = item.title;
+    button.type = "button";
+    button.textContent = {owned: "Использовать", pending: "Ожидает ведущего", open: "Открыть", used: "Посмотреть итог"}[item.status];
+    button.disabled = item.status === "pending";
+    button.addEventListener("click", () => {
+      if (item.status === "owned") {
+        runAction("use", {product: item.product}, (result) => {
+          if (result === "requested") message(inventoryStatus, "Запрос отправлен ведущему.");
+          if (result === "initial_required") message(inventoryStatus, "Сначала выполни первую сверку во вкладке «Улики» мессенджера.");
+          if (result === "photo_completed") message(inventoryStatus, "Фото-улика уже подтверждена.");
+        }, (error) => message(inventoryStatus, error));
+      } else {
+        openInventoryItem(item);
+      }
+    });
+    row.append(title, button);
+    return row;
+  }));
+}
+
+async function openInventoryItem(item) {
+  try {
+    const state = await traderRequest("item", {product: item.product}, true);
+    if (!state.item) return;
+    itemBody.replaceChildren();
+    itemTitle.textContent = item.title;
+    if (item.product === 3) {
+      renderRetry(item, state.item);
+    } else {
+      for (const section of state.item.sections) {
+        const title = document.createElement("h4");
+        const text = document.createElement("p");
+        title.textContent = section.title;
+        text.textContent = section.text;
+        itemBody.append(title, text);
+      }
+    }
+    message(inventoryStatus, "");
+    itemPanel.hidden = false;
+    restore(inventoryWindow);
+    itemTitle.focus();
+  } catch {
+    message(inventoryStatus, networkError);
+  }
+}
+
+function renderRetry(item, clue) {
+  const text = document.createElement("p");
+  if (clue.result !== null) {
+    text.textContent = clue.result ? "Кадр совпал. Закрытый канал открыт в мессенджере." :
+      "Кадр не совпал. Дополнительная попытка использована.";
+    itemBody.append(text);
+    return;
+  }
+  text.textContent = `В журнале указано ${clue.reference}. Выбери кадр с той же отметкой времени.`;
+  const form = document.createElement("form");
+  form.className = "retry-choices";
+  for (const [choice, time] of Object.entries(clue.choices)) {
+    const label = document.createElement("label");
+    const input = document.createElement("input");
+    input.type = "radio";
+    input.name = "photo";
+    input.value = choice;
+    input.required = true;
+    label.append(input, ` Кадр ${choice} · ${time}`);
+    form.append(label);
+  }
+  const submit = document.createElement("button");
+  submit.textContent = "Проверить кадр";
+  form.append(submit);
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const choice = Number(new FormData(form).get("photo"));
+    runAction("retake", {choice}, (result) => {
+      if (["correct", "wrong", "unavailable"].includes(result)) openInventoryItem(item);
+    }, (error) => message(inventoryStatus, error));
+  });
+  itemBody.append(text, form);
 }
 
 function readIntroProgress() {
@@ -423,11 +546,12 @@ function openLetter() {
 }
 
 function openDesktop() {
+  if (preview) document.querySelector(".messenger-frame").src = "/messenger?preview=1";
   intro.hidden = true;
   desktop.hidden = false;
   document.querySelector("#desktop-title").focus();
-  setInterval(renderClock, 250);
-  setInterval(async () => {
+  clockTimer = setInterval(renderClock, 250);
+  pollTimer = setInterval(async () => {
     if (requestInProgress || refreshInProgress) return;
     refreshInProgress = true;
     try {

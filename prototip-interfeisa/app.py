@@ -19,6 +19,8 @@ ASSETS = {
     "/messenger.js": ("messenger.js", "text/javascript"),
     "/server-laboratorii.webp": ("server-laboratorii.webp", "image/webp"),
     "/robot-torgovets.webp": ("robot-torgovets.webp", "image/webp"),
+    "/vedushchiy": ("vedushchiy.html", "text/html"),
+    "/vedushchiy.js": ("vedushchiy.js", "text/javascript"),
 }
 
 
@@ -120,7 +122,21 @@ WINDOWS = (
     ),
     Window(
         "shop", "Магазин", "◈",
-        trader.shop_html(),
+        '<p class="quiet-note" id="time-bonus" hidden></p>' + trader.shop_html(),
+    ),
+    Window(
+        "inventory", "Инвентарь", "▣",
+        """
+        <div class="simple-body">
+          <p id="inventory-empty">Купленные предметы появятся здесь.</p>
+          <div class="inventory-items" id="inventory-items"></div>
+          <p id="inventory-status" role="status" hidden></p>
+          <section class="inventory-content" id="inventory-content" aria-labelledby="item-title" hidden>
+            <h3 id="item-title" tabindex="-1"></h3>
+            <div id="item-body"></div>
+          </section>
+        </div>
+        """,
     ),
     Window(
         "help", "Помощь", "?",
@@ -256,7 +272,7 @@ def render_desktop():
               <b id="day-countdown" role="timer" aria-label="До конца дня">50:00</b></span>
             <span class="ram-wallet" id="ram-wallet" title="Планки оперативной памяти">
               <i class="ram-icon" aria-hidden="true"></i>
-              <span class="ram-label">ОЗУ</span> <b id="ram-count">0 / {len(trader.REWARD_TEXT)}</b>
+              <span class="ram-label">ОЗУ</span> <b id="ram-count">0</b>
             </span>
           </div>
         </header>
@@ -344,6 +360,7 @@ def main():
     parser.add_argument("--open", action="store_true", help="Открыть игру в браузере.")
     options = parser.parse_args()
 
+    trader.initialize()
     with DesktopServer(("127.0.0.1", options.port), DesktopHandler) as server:
         url = f"http://127.0.0.1:{server.server_port}/"
         print(f"Прототип запущен: {url}", flush=True)
