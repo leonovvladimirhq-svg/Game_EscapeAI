@@ -20,6 +20,66 @@ button, textarea { font: inherit; }
 button { color: inherit; cursor: pointer; }
 :focus-visible { outline: 2px solid var(--amber); outline-offset: 3px; }
 
+.intro {
+  min-height: 100dvh;
+  background:
+    linear-gradient(90deg, #72dcc609 1px, transparent 1px) 0 0 / 40px 40px,
+    linear-gradient(#72dcc609 1px, transparent 1px) 0 0 / 40px 40px,
+    radial-gradient(ellipse at 75% 0%, #163941, transparent 68%),
+    var(--base);
+}
+.intro-topbar { min-height: 66px; }
+.intro-stage {
+  min-height: calc(100dvh - 66px);
+  display: grid;
+  place-items: center;
+  padding: clamp(18px, 5vw, 56px);
+}
+.intro-card {
+  width: min(100%, 660px);
+  padding: clamp(20px, 5vw, 48px);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #102127;
+  box-shadow: 0 16px 46px #030e14a0, inset 0 3px var(--mint);
+}
+.intro-card h1 {
+  margin: 0 0 20px;
+  font-size: clamp(1.95rem, 5vw, 3.2rem);
+  line-height: 1.08;
+  letter-spacing: -.035em;
+  text-wrap: balance;
+}
+.intro-card p { margin: 0 0 14px; }
+.intro-card .intro-lead {
+  color: var(--mint);
+  font-size: 1.14rem;
+  font-weight: 650;
+}
+.intro-card .letter-label { color: var(--mint); font: .875rem var(--mono); }
+.letter-sender {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin: 0 0 20px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.letter-sender dt, .letter-signature { color: var(--muted); }
+.letter-sender dd { margin: 0; font-weight: 650; }
+.intro-action {
+  min-height: 44px;
+  margin-top: 6px;
+  padding: 8px 18px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: var(--mint);
+  color: var(--base);
+  font-weight: 700;
+}
+.intro-action:hover { background: #a1f5df; }
+.intro-card .intro-hint { margin: 10px 0 0; color: var(--muted); font-size: .9rem; }
+
 .desktop {
   height: 100dvh;
   min-height: 660px;
@@ -72,7 +132,7 @@ button { color: inherit; cursor: pointer; }
 }
 .day span, .clock-label { color: var(--muted); }
 .clock { gap: 12px; padding-left: 17px; border-left: 1px solid #365157; }
-.clock b { color: var(--amber); font-size: 1.22rem; letter-spacing: .04em; }
+.clock b { color: var(--amber); font-size: 1.22rem; letter-spacing: .04em; font-variant-numeric: tabular-nums; }
 
 .workspace {
   --gutter: clamp(18px, 3.7vw, 58px);

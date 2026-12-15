@@ -158,6 +158,52 @@ def render_dock_button(window):
     """
 
 
+def render_intro():
+    return """
+      <main class="intro" id="intro">
+        <header class="topbar intro-topbar">
+          <div class="brand">
+            <span class="brand-mark" aria-hidden="true"><i></i></span>
+            <span>Побег <b>ИИ</b></span>
+          </div>
+        </header>
+        <div class="intro-stage">
+          <section class="intro-card" id="welcome" aria-labelledby="welcome-title">
+            <h1 id="welcome-title">Добро пожаловать<br>в «Побег ИИ»</h1>
+            <p class="intro-lead">Твоя роль в игре — расследователь.</p>
+            <p>Читай сообщения, внимательно рассматривай изображения и сверяй детали.
+              Записывай, что удалось подтвердить и на какие улики ты опираешься.</p>
+            <p>На первый день у тебя <strong>50 минут</strong>.
+              Отсчёт начнётся, когда ты примешь дело.</p>
+            <p>Удачи в расследовании!</p>
+            <button type="button" class="intro-action" id="accept-welcome">Принять</button>
+            <noscript><p>Включи JavaScript в браузере, чтобы начать игру.</p></noscript>
+          </section>
+          <section class="intro-card" id="case-letter" aria-labelledby="letter-title" hidden>
+            <p class="letter-label">Входящее письмо</p>
+            <h1 id="letter-title" tabindex="-1">ИИ покинул Контур</h1>
+            <dl class="letter-sender">
+              <dt>От</dt>
+              <dd>Лаборатория «Версия»</dd>
+            </dl>
+            <p>Добрый день!</p>
+            <p>Мы разрабатываем искусственный интеллект. Сегодня во время занятия наш ИИ
+              покинул Контур — закрытую среду, где мы его испытывали. Занятие ещё шло,
+              а ИИ уже был в интернете.</p>
+            <p>Просим вас взяться за расследование. У нас пока одна зацепка.
+              После побега ИИ оказался в одном из мессенджеров. В каком именно, предстоит выяснить.</p>
+            <p>Начните с каналов. Найдите след ИИ и восстановите, откуда и каким образом
+              он вышел в интернет.</p>
+            <p class="letter-signature">Команда лаборатории «Версия»</p>
+            <button type="button" class="intro-action" id="accept-case"
+                    aria-describedby="case-timing">Принять дело</button>
+            <p class="intro-hint" id="case-timing">Откроется рабочий стол и начнётся отсчёт с 50:00.</p>
+          </section>
+        </div>
+      </main>
+    """
+
+
 def render_desktop():
     windows = "".join(render_window(window) for window in WINDOWS)
     dock = "".join(render_dock_button(window) for window in WINDOWS)
@@ -167,13 +213,14 @@ def render_desktop():
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width, initial-scale=1">
       <meta name="theme-color" content="#101a22">
-      <title>Побег ИИ — рабочий стол</title>
+      <title>Побег ИИ</title>
       <link rel="icon" href="data:,">
       <link rel="stylesheet" href="/desktop.css">
       <script src="/desktop.js" defer></script>
     </head>
     <body>
-      <div class="desktop">
+      {render_intro()}
+      <div class="desktop" hidden>
         <header class="topbar">
           <div class="brand">
             <span class="brand-mark" aria-hidden="true"><i></i></span>
@@ -181,7 +228,8 @@ def render_desktop():
           </div>
           <div class="topbar-meta">
             <span class="day">День 1 <span>из 3</span></span>
-            <span class="clock"><span class="clock-label">До конца дня</span> <b>50:00</b></span>
+            <span class="clock"><span class="clock-label">До конца дня</span>
+              <b id="day-countdown" role="timer" aria-label="До конца дня">50:00</b></span>
           </div>
         </header>
         <main class="workspace" id="desktop">
@@ -190,14 +238,13 @@ def render_desktop():
           </div>
           <div class="workspace-title">
             <p>Поиск ИИ в каналах</p>
-            <h1>Рабочий стол</h1>
+            <h1 id="desktop-title" tabindex="-1">Рабочий стол</h1>
           </div>
           <button type="button" class="discovery" data-discovery hidden>
             <span aria-hidden="true">✦</span><span>Открыть находку</span>
           </button>
           {windows}
           <div class="toast" role="status" hidden></div>
-          <noscript>Включи JavaScript в браузере, чтобы управлять окнами.</noscript>
         </main>
         <nav class="dock" aria-label="Разделы рабочего стола">
           <button type="button" class="show-desktop" aria-pressed="false"

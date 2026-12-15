@@ -237,3 +237,69 @@ discovery.addEventListener("click", () => {
 });
 
 renderState();
+
+const intro = document.querySelector("#intro");
+const welcome = document.querySelector("#welcome");
+const letter = document.querySelector("#case-letter");
+const desktop = document.querySelector(".desktop");
+const countdown = document.querySelector("#day-countdown");
+const sessionKey = "escape-ai-day-one";
+const dayDuration = 50 * 60 * 1000;
+
+function readIntroProgress() {
+  try {
+    return sessionStorage.getItem(sessionKey);
+  } catch {
+    return null;
+  }
+}
+
+function saveIntroProgress(value) {
+  try {
+    sessionStorage.setItem(sessionKey, value);
+  } catch {
+    // В браузере с отключённым хранилищем экран и таймер работают до обновления.
+  }
+}
+
+function openLetter() {
+  welcome.hidden = true;
+  letter.hidden = false;
+  document.querySelector("#letter-title").focus();
+}
+
+function openDesktop(deadline) {
+  intro.hidden = true;
+  desktop.hidden = false;
+  document.querySelector("#desktop-title").focus();
+
+  function updateCountdown() {
+    const remaining = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+    const minutes = String(Math.floor(remaining / 60)).padStart(2, "0");
+    const seconds = String(remaining % 60).padStart(2, "0");
+    countdown.textContent = `${minutes}:${seconds}`;
+    if (remaining > 0) setTimeout(updateCountdown, 1000);
+  }
+
+  updateCountdown();
+}
+
+document.querySelector("#accept-welcome").addEventListener("click", () => {
+  saveIntroProgress("letter");
+  openLetter();
+});
+
+document.querySelector("#accept-case").addEventListener("click", () => {
+  if (!desktop.hidden) return;
+  const deadline = Date.now() + dayDuration;
+  saveIntroProgress(String(deadline));
+  openDesktop(deadline);
+});
+
+const introProgress = readIntroProgress();
+const savedDeadline = Number(introProgress);
+if (introProgress === "letter") {
+  openLetter();
+} else if (Number.isSafeInteger(savedDeadline) && savedDeadline > 0) {
+  openDesktop(savedDeadline);
+}
