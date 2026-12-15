@@ -274,6 +274,7 @@ const sessionKey = preview === 2 ? "escape-ai-agent-rehearsal" :
   preview === 1 ? "escape-ai-shop-preview" : "escape-ai-day-one";
 const agentWindow = windows.find((entry) => entry.key === "agent");
 let agentIntroduced = false;
+let agentPhaseKey = "";
 const networkError = "Связь с сервером прервалась. Попробуй ещё раз.";
 const ageSuccess = "Точно, 67! Спасибо, что напомнили. Вы получили планку ОЗУ!";
 let team;
@@ -297,12 +298,14 @@ function renderClock() {
   const remaining = ends === null ? null : Math.max(0, Math.ceil(ends / 1000));
   const night = team.phase === "night" && (remaining === null || remaining > 0);
   const day = team.phase === "day";
-  const label = day ? "До конца дня" : "До конца ночи";
+  const reviewing = day && team.day === 2 && remaining === 0;
+  const label = reviewing ? "Разбор версии" : day ? "До конца дня" : "До конца ночи";
   phaseLabel.textContent = preview === 1 ? "Проверка" : day ? `День ${team.day} из 3` :
     night ? `Ночь ${team.day}` : team.day === 3 ? "Расследование завершено" : "Ожидание";
   clockLabel.textContent = label;
   countdown.setAttribute("aria-label", label);
-  const clockHidden = remaining === null || team.phase === "waiting";
+  const clockHidden = remaining === null || team.phase === "waiting" || reviewing;
+  if (reviewing) phaseLabel.textContent = "День 2 · разбор версии";
   countdown.parentElement.hidden = clockHidden;
   if (!clockHidden) {
     const minutes = String(Math.floor(remaining / 60)).padStart(2, "0");
@@ -602,12 +605,36 @@ function openDesktop() {
 function syncAgentWindow() {
   const available = Boolean(team?.day >= 2 && team.phase !== "setup" && !desktop.hidden);
   agentWindow.launcher.hidden = !available;
-  if (available && !agentIntroduced) {
+  if (!available) return;
+  if (!agentIntroduced) {
     agentIntroduced = true;
     restore(agentWindow);
     window.dispatchEvent(new CustomEvent("gameai:agent-ready", {detail: previewQuery}));
   }
+  const phaseKey = `${team.day}:${team.agent_closed}:${team.rehearse_third}`;
+  if (agentPhaseKey === phaseKey) return;
+  if (agentPhaseKey && team.day === 3 && !agentPhaseKey.startsWith("3:")) restore(agentWindow);
+  agentPhaseKey = phaseKey;
+  window.dispatchEvent(new CustomEvent("gameai:agent-phase", {
+    detail: {day: team.day, closed: team.agent_closed, next: team.rehearse_third},
+  }));
 }
+
+window.addEventListener("gameai:version-verified", () => {
+  traderRequest("state").catch(() => { /* Обычное обновление повторит запрос. */ });
+});
+
+document.querySelector("#agent-next-day").addEventListener("click", async (event) => {
+  const button = event.currentTarget;
+  button.disabled = true;
+  try {
+    await traderRequest("rehearse-third", {});
+  } catch {
+    message(document.querySelector("#agent-status"), networkError);
+  } finally {
+    button.disabled = false;
+  }
+});
 
 async function startCase() {
   if (!desktop.hidden || acceptCase.disabled) return;

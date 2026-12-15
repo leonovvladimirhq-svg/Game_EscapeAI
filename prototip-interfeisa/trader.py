@@ -166,6 +166,17 @@ def end_first_day(db, game, now):
     """, (end, game["preview"], game["number"]))
 
 
+def end_second_day(db, game, now):
+    return db.execute("""
+        UPDATE game_rounds SET day_ended = ?
+        WHERE preview = ? AND number = ? AND day = 2 AND day_ended = 0
+    """, (now, game["preview"], game["number"])).rowcount == 1
+
+
+def agent_channel_closed(game):
+    return game["day"] >= 3 or (game["day"] == 2 and bool(game["day_ended"]))
+
+
 def advance_day(db, game, now):
     db.execute("""
         UPDATE game_rounds SET day = day + 1, day_started = ?, day_ended = 0
@@ -179,9 +190,9 @@ def phase(db, team, game, now):
     if team["preview"] == game_access.SHOP_PREVIEW:
         return "night", None
     day = game["day"]
-    if day == 1 and game["day_ended"]:
+    if day < 3 and game["day_ended"]:
         remaining = game["day_ended"] + NIGHT - now
-        if remaining > 0 and not team["preview"]:
+        if remaining > 0 and (day == 2 or not team["preview"]):
             return "night", remaining
         return "waiting", 0
     start = team["started"] if day == 1 else game["day_started"]
@@ -192,6 +203,8 @@ def phase(db, team, game, now):
     remaining = start + DAY + (EXTRA_TIME if bonus else 0) - now
     if remaining > 0:
         return "day", remaining
+    if day == 2:
+        return "day", 0
     if day < 3 and remaining + NIGHT > 0:
         return "night", remaining + NIGHT
     return "waiting", 0
@@ -349,7 +362,7 @@ def host_view(db, game, action, data):
         ORDER BY nickname, token
     """, (preview, number)).fetchall()
     now = time.time()
-    next_ready = not preview and day < 3 and (day > 1 or bool(game["day_ended"])) and bool(teams) and all(
+    next_ready = not preview and day < 3 and bool(game["day_ended"]) and bool(teams) and all(
         phase(db, team, game, now)[0] == "waiting" for team in teams
     )
     result = "ok"
@@ -443,6 +456,9 @@ def view(db, team, game, result):
         "nickname": team["nickname"], "phase": current_phase, "remaining": remaining,
         "rewards": rewards, "purchased": [row["product"] for row in purchased], "balance": balance,
         "day": game["day"], "age_claimed": bool(winner),
+        "agent_closed": agent_channel_closed(game),
+        "rehearse_third": game["preview"] == game_access.AGENT_PREVIEW and game["day"] == 2
+        and bool(game["day_ended"]) and current_phase == "waiting",
         "age_won": bool(winner and winner["token"] == team["token"]),
         "bonus_day": next((row["bonus_day"] for row in purchased if row["product"] == 1), None),
         "inventory": [
@@ -458,7 +474,7 @@ def serve(handler, *, post=False):
     request = urlsplit(handler.path)
     action = request.path[len(BASE) + 1:]
     allowed = (
-        ("start", "name", "guess", "discover", "buy", "use", "item", "chat",
+        ("start", "name", "guess", "discover", "buy", "use", "item", "chat", "rehearse-third",
          "host-approve", "host-award", "host-next", "host-reset")
         if post else ("state", "chat", "host-state")
     )
@@ -522,6 +538,14 @@ def serve(handler, *, post=False):
                     result = "name_required"
                 elif not team["started"]:
                     db.execute("UPDATE trader_teams SET started = ? WHERE token = ?", (time.time(), token))
+            elif action == "rehearse-third":
+                now = time.time()
+                if (team and preview == game_access.AGENT_PREVIEW and game["day"] == 2
+                        and game["day_ended"] and phase(db, team, game, now)[0] == "waiting"):
+                    advance_day(db, game, now)
+                    game = game_round(db, preview)
+                else:
+                    result = "day_not_ready"
             elif post and action != "item":
                 result = apply_action(db, team, game, action, data) if team and team["started"] else "start_required"
             if post:

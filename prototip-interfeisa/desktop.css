@@ -371,10 +371,11 @@ button { color: inherit; cursor: pointer; }
 .agent-messages { display: grid; gap: .6rem; list-style: none; padding: 0; margin: 0 0 1rem; }
 .agent-messages li { padding: .65rem .8rem; border-radius: .6rem; background: #193438; overflow-wrap: anywhere; }
 .agent-messages li[data-role="user"] { background: #283b47; }
+.agent-messages li[data-role="recording"] { border: 1px solid var(--amber); }
 .agent-messages p, .agent-status { margin: .25rem 0 0; white-space: pre-wrap; }
 .agent-status { color: var(--amber); }
 .agent-form { display: grid; gap: .45rem; margin-top: auto; padding-top: .75rem; }
-.agent-form textarea {
+.agent-form :is(textarea, input) {
   min-width: 0;
   width: 100%;
   padding: .6rem .75rem;
@@ -386,6 +387,10 @@ button { color: inherit; cursor: pointer; }
   resize: vertical;
 }
 .agent-form button { justify-self: start; }
+.agent-version { margin-top: 1rem; border-top: 1px solid var(--line); padding-top: .75rem; }
+.agent-version summary { color: var(--amber); font-weight: 650; cursor: pointer; }
+.agent-version p { margin: 0; color: var(--muted); font-size: .85rem; }
+.agent-next-day { align-self: start; margin-top: 1rem; }
 @media (max-width: 590px) {
   .agent-room { grid-template-columns: 1fr; }
   .agent-portrait { height: 10rem; object-position: center 24%; }

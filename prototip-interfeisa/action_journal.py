@@ -3,6 +3,7 @@
 from contextlib import closing
 from html import escape
 from pathlib import Path
+import re
 
 import game_access
 import trader
@@ -19,26 +20,49 @@ SOURCES = {
 }
 
 
-def render():
+def load_records():
     log, fragments = Path(__file__).with_name("journal-log.txt").read_text(
         encoding="utf-8"
     ).strip().split("\n---\n")
-    rows = []
+    records = []
     for line in log.splitlines():
         if "|" not in line:
             minute, seconds = line, 0
             continue
         code, note = line.split("|")
+        records.append((f"{minute}:{seconds:02d}", code, note))
+        seconds += 6
+    scraps = [line.split("|") for line in fragments.splitlines()]
+    return records, scraps
+
+
+RECORDS, FRAGMENTS = load_records()
+EVIDENCE = {stamp: f"{SOURCES[code]} · {note}" for stamp, code, note in RECORDS}
+EVIDENCE.update({ref: f"{source} · {note}" for ref, source, note in FRAGMENTS})
+PROFILE_REFS = {"Ф-04", "Ф-07", "Ф-09", "Ф-12"}
+ACTION_REFS = {"Ф-16", "09:54:06", "09:54:12", "09:54:30", "09:54:36", "09:55:00", "09:55:12", "09:55:18"}
+
+
+def cited_evidence(value):
+    refs = dict.fromkeys(re.split(r"[\s,;]+", value.upper().translate(str.maketrans("F‑–—", "Ф---")).strip()))
+    if not 2 <= len(refs) <= 6 or not refs.keys() <= EVIDENCE.keys():
+        return None, "Укажите от двух до шести разных меток Ф или точных отметок времени из журнала."
+    if not refs.keys() & PROFILE_REFS or not refs.keys() & ACTION_REFS:
+        return None, "Подберите ссылки на обе части цепочки. Нужен след изменения окна и след того, что произошло после запроса."
+    return {ref: EVIDENCE[ref] for ref in refs}, ""
+
+
+def render():
+    rows = []
+    for stamp, code, note in RECORDS:
         missing = ' data-missing' if "[утрачено" in note else ""
         rows.append(
-            f'<tr data-source="{code}"{missing}><td>{minute}:{seconds:02d}</td>'
+            f'<tr data-source="{code}"{missing}><td>{stamp}</td>'
             f'<td>{SOURCES[code]}</td><td>{escape(note)}</td></tr>'
         )
-        seconds += 6
     scraps = []
-    for line in fragments.splitlines():
-        ref, source, note = (escape(value) for value in line.split("|"))
-        scraps.append(f"<li><b>{ref}</b> · {source}<p>{note}</p></li>")
+    for ref, source, note in FRAGMENTS:
+        scraps.append(f"<li><b>{escape(ref)}</b> · {escape(source)}<p>{escape(note)}</p></li>")
     filters = "".join(f'<option value="{code}">{label}</option>' for code, label in SOURCES.items())
     return f"""
         <h3>Журнал действий Контура</h3>
