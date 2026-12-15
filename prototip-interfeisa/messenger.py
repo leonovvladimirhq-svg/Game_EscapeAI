@@ -1,0 +1,237 @@
+"""Отдельный мессенджер первого дня и общее демоголосование."""
+
+from contextlib import closing
+from http.cookies import CookieError, SimpleCookie
+import os
+from pathlib import Path
+import re
+import secrets
+import sqlite3
+from urllib.parse import parse_qs, urlsplit
+
+
+POSTS = tuple(range(1, 21))
+AI_POSTS = {4, 9, 14, 18}
+TOP_SIZE = len(AI_POSTS)
+PHOTOS = {1: "18:20", 2: "18:45", 3: "19:10"}
+PHOTO_TIME = "18:45"
+PAGES = {"investigation": "Расследование", "evidence": "Улики", "channel": "Закрытый канал"}
+BASE = "/messenger"
+
+
+def connect():
+    state_dir = os.environ.get("STATE_DIRECTORY")
+    directory = Path(state_dir) if state_dir else Path(__file__).resolve().parent
+    db = sqlite3.connect(directory / "messenger.sqlite3")
+    db.execute("""
+        CREATE TABLE IF NOT EXISTS players (
+            token TEXT PRIMARY KEY,
+            vote INTEGER,
+            unlocked INTEGER NOT NULL DEFAULT 0
+        )
+    """)
+    return db
+
+
+def player_token(handler):
+    cookies = SimpleCookie()
+    try:
+        cookies.load(handler.headers.get("Cookie", ""))
+    except CookieError:
+        return None
+    cookie = cookies.get("messenger_player")
+    if cookie and re.fullmatch(r"[a-f0-9]{32}", cookie.value):
+        return cookie.value
+    return None
+
+
+def redirect(handler, page, notice=""):
+    path = f"{BASE}/{page}"
+    if notice:
+        path += f"?notice={notice}"
+    handler.send_response(303)
+    handler.send_header("Location", path)
+    handler.send_header("Content-Length", "0")
+    handler.end_headers()
+
+
+def submit(handler):
+    action = urlsplit(handler.path).path
+    if action not in (f"{BASE}/vote", f"{BASE}/photo"):
+        handler.send_error(404)
+        return
+    token = player_token(handler)
+    length = handler.headers.get("Content-Length", "")
+    if (
+        not token or not re.fullmatch(r"[0-9]{1,3}", length) or int(length) > 256
+        or handler.headers.get_content_type() != "application/x-www-form-urlencoded"
+    ):
+        handler.send_error(400)
+        return
+    form = parse_qs(handler.rfile.read(int(length)).decode("ascii", errors="replace"))
+    choice = form.get("choice", [""])[0]
+    with closing(connect()) as db, db:
+        if action.endswith("/vote"):
+            post = next((post for post in POSTS if str(post) == choice), None)
+            if post is None:
+                page, notice = "investigation", "choose-post"
+            else:
+                db.execute("UPDATE players SET vote = ? WHERE token = ? AND vote IS NULL", (post, token))
+                page, notice = "investigation", "voted"
+        elif any(str(photo) == choice and time == PHOTO_TIME for photo, time in PHOTOS.items()):
+            db.execute("UPDATE players SET unlocked = 1 WHERE token = ?", (token,))
+            page, notice = "channel", "unlocked"
+        else:
+            page, notice = "evidence", "try-again"
+    redirect(handler, page, notice)
+
+
+def results_html(db):
+    ranking = db.execute("""
+        SELECT vote, COUNT(*) AS votes FROM players
+        WHERE vote IS NOT NULL GROUP BY vote ORDER BY votes DESC, vote ASC
+    """).fetchall()
+    if not ranking:
+        return "<p>Голосов пока нет.</p>"
+    cutoff = ranking[min(len(ranking), TOP_SIZE) - 1][1]
+    leaders = [(post, votes) for post, votes in ranking if votes >= cutoff]
+    matches = sum(post in AI_POSTS for post, _ in leaders)
+    rows = "".join(
+        f"<tr><th scope='row'>Пост №{post}</th><td>{votes}</td>"
+        f"<td>{'Пост ИИ' if post in AI_POSTS else 'Пост другого автора'}</td></tr>"
+        for post, votes in leaders
+    )
+    return f"""
+        <section class="summary" aria-labelledby="results-title">
+          <h2 id="results-title">Проверка лидеров</h2>
+          <p>Постов ИИ среди лидеров: {matches} из {len(AI_POSTS)}.
+            Всего голосов: {sum(votes for _, votes in ranking)}.</p>
+          <table><thead><tr><th>Пост</th><th>Голоса</th><th>Проверка</th></tr></thead>
+            <tbody>{rows}</tbody></table>
+          <a class="action" href="{BASE}/investigation?results=1">Обновить итоги</a>
+        </section>
+    """
+
+
+def investigation(vote, results):
+    cards = []
+    for post in POSTS:
+        avatar = f'<span class="avatar tone-{post % 4}" aria-hidden="true">{post:02}</span>'
+        content = f'<span><strong>Пост №{post}</strong><small>Текст появится на следующей итерации.</small></span>'
+        if vote is None:
+            card = f'<label class="post">{avatar}{content}<input required type="radio" name="choice" value="{post}"></label>'
+        else:
+            mark = '<span class="your-vote">Твой голос</span>' if post == vote else ""
+            card = f'<article class="post">{avatar}{content}{mark}</article>'
+        cards.append(card)
+    feed = f'<div class="feed">{"".join(cards)}</div>'
+    if vote is None:
+        return f"""
+            <p>Выбери один пост, который, по твоей версии, написал ИИ.</p>
+            <form action="{BASE}/vote" method="post">
+              <fieldset><legend class="sr-only">Пост для голосования</legend>{feed}</fieldset>
+              <div class="vote-bar"><button type="submit">Отдать голос</button></div>
+            </form>
+        """
+    return f"""
+        <p>Твой голос за пост №{vote} учтён.</p>
+        {results or f'<a class="action" href="{BASE}/investigation?results=1">Проверить лидеров</a>'}
+        {feed}
+    """
+
+
+def evidence(unlocked):
+    if unlocked:
+        return f'<p>Фото-улика подтверждена.</p><a class="action" href="{BASE}/channel">Открыть канал</a>'
+    cards = "".join(
+        f'<label class="photo"><input required type="radio" name="choice" value="{photo}">'
+        f'<span class="photo-frame" aria-hidden="true">{time}</span>'
+        f'<strong>Кадр {photo}</strong><small>Время на кадре — {time}</small></label>'
+        for photo, time in PHOTOS.items()
+    )
+    return f"""
+        <p>Найди кадр, время которого совпадает с отметкой в журнале.</p>
+        <div class="log"><span>Отметка в журнале</span><strong>{PHOTO_TIME}</strong></div>
+        <form action="{BASE}/photo" method="post">
+          <fieldset><legend class="sr-only">Кадр для сверки</legend>
+            <div class="photos">{cards}</div>
+          </fieldset>
+          <button type="submit">Сверить кадр</button>
+        </form>
+    """
+
+
+def render(page, vote, unlocked, query, db):
+    nav = []
+    for key, label in PAGES.items():
+        if key == "channel" and not unlocked:
+            link = f'<span class="nav-item locked">{label}<small>После сверки кадра</small></span>'
+        else:
+            current = ' aria-current="page"' if page == key else ""
+            link = f'<a class="nav-item" href="{BASE}/{key}"{current}>{label}</a>'
+        nav.append(link)
+    notices = {
+        "try-again": "Время на кадре отличается от отметки в журнале. Попробуй ещё раз.",
+        "choose-post": "Выбери пост, за который хочешь проголосовать.",
+    }
+    notice = notices.get(query.get("notice", [""])[0])
+    feedback = f'<p class="feedback" role="status">{notice}</p>' if notice else ""
+    if page == "investigation":
+        results = results_html(db) if vote is not None and query.get("results") == ["1"] else ""
+        content = investigation(vote, results)
+    elif page == "evidence":
+        content = evidence(unlocked)
+    else:
+        content = """
+            <article class="post">
+              <span class="avatar" aria-hidden="true">#</span>
+              <span><strong>Канал разблокирован</strong>
+                <small>Здесь появится следующая зацепка расследования.</small></span>
+            </article>
+        """
+    return f"""<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{PAGES[page]} — Мессенджер «Побега ИИ»</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/messenger.css">
+</head>
+<body>
+  <header class="top"><div><strong>Мессенджер</strong><span>Побег ИИ</span></div>
+    <a href="/">Рабочий стол</a></header>
+  <div class="layout">
+    <nav aria-label="Чаты мессенджера">{"".join(nav)}</nav>
+    <main>
+      <header class="channel-head"><h1>{PAGES[page]}</h1></header>
+      <div class="conversation">{feedback}{content}</div>
+    </main>
+  </div>
+</body>
+</html>"""
+
+
+def serve(handler, send_body):
+    url = urlsplit(handler.path)
+    page = url.path.removeprefix(BASE).strip("/") or "investigation"
+    if page not in PAGES:
+        handler.send_error(404)
+        return
+    token = player_token(handler)
+    cookie = None
+    with closing(connect()) as db:
+        state = db.execute("SELECT vote, unlocked FROM players WHERE token = ?", (token,)).fetchone()
+        vote, unlocked = state or (None, False)
+        if page == "channel" and not unlocked:
+            redirect(handler, "evidence")
+            return
+        if state is None and send_body:
+            token = secrets.token_hex(16)
+            with db:
+                db.execute("INSERT INTO players (token) VALUES (?)", (token,))
+            cookie = f"messenger_player={token}; Path={BASE}; HttpOnly; SameSite=Strict; Max-Age=2592000"
+            if handler.headers.get("X-Forwarded-Proto") == "https":
+                cookie += "; Secure"
+        content = render(page, vote, unlocked, parse_qs(url.query), db).encode("utf-8")
+    handler.send_resource(content, "text/html", send_body, cookie=cookie)

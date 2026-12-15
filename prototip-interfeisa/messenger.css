@@ -1,0 +1,132 @@
+:root {
+  color-scheme: dark;
+  font: 16px/1.5 system-ui, sans-serif;
+  --background: #10191e;
+  --panel: #18262d;
+  --card: #203239;
+  --line: #334950;
+  --text: #ebf4f4;
+  --muted: #acc2c5;
+  --accent: #9deccd;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--background); color: var(--text); }
+a { color: var(--accent); }
+button, input { font: inherit; }
+button, .action {
+  display: inline-block;
+  border: 0;
+  border-radius: .55rem;
+  padding: .65rem 1rem;
+  background: var(--accent);
+  color: #10251e;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+}
+:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+
+.top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  padding: 1rem max(1rem, calc((100% - 68rem) / 2));
+  border-bottom: 1px solid var(--line);
+}
+.top strong { display: block; font-size: 1.15rem; }
+.top span, small { display: block; color: var(--muted); }
+.layout {
+  display: grid;
+  grid-template-columns: minmax(12rem, 1fr) minmax(0, 3fr);
+  max-width: 70rem;
+  margin: 1.5rem auto;
+  padding: 0 1rem;
+  gap: 1px;
+}
+nav, main { background: var(--panel); min-width: 0; }
+nav { padding: .75rem; border-radius: .8rem 0 0 .8rem; }
+main { border-radius: 0 .8rem .8rem 0; }
+.nav-item {
+  display: block;
+  padding: .75rem .85rem;
+  border-radius: .5rem;
+  color: var(--text);
+  text-decoration: none;
+}
+.nav-item[aria-current], a.nav-item:hover { background: #29443f; color: var(--accent); }
+.locked { color: var(--muted); }
+.channel-head { padding: 1rem 1.4rem; border-bottom: 1px solid var(--line); }
+h1 { margin: 0; font-size: clamp(1.15rem, 4vw, 1.55rem); }
+h2 { font-size: 1.15rem; margin-top: 0; }
+.conversation { padding: 0 1.4rem 1.4rem; }
+.conversation > article { margin-top: 1rem; }
+.feed { display: grid; gap: .55rem; margin: 1rem 0; }
+fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
+.post {
+  display: grid;
+  grid-template-columns: 2.45rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .75rem;
+  padding: .7rem;
+  border: 1px solid transparent;
+  background: var(--card);
+  border-radius: .6rem;
+}
+label { cursor: pointer; }
+.post:has(input:checked), .photo:has(input:checked) { border-color: var(--accent); }
+input[type="radio"] { accent-color: var(--accent); inline-size: 1.15rem; block-size: 1.15rem; }
+.avatar {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  font-size: .82rem;
+  font-weight: 700;
+  color: #15292d;
+  background: #a4d3e2;
+}
+.tone-1 { background: #b7d7a4; }
+.tone-2 { background: #e2c6a9; }
+.tone-3 { background: #d3c7ef; }
+.your-vote { color: var(--accent); font-size: .8rem; }
+.vote-bar {
+  position: sticky;
+  bottom: 0;
+  padding: .75rem 0;
+  background: var(--panel);
+  border-top: 1px solid var(--line);
+}
+.log, .summary, .feedback { background: var(--card); padding: 1rem; border-radius: .6rem; }
+.log { display: flex; justify-content: space-between; gap: 1rem; }
+.feedback { color: #ffe1af; }
+.photos {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+  gap: .65rem;
+  margin: 1rem 0;
+}
+.photo { position: relative; background: var(--card); border: 1px solid transparent; border-radius: .6rem; padding: .65rem; }
+.photo input { position: absolute; top: .85rem; right: .85rem; }
+.photo-frame {
+  background: #102129;
+  display: grid;
+  place-items: center;
+  min-height: 5rem;
+  margin-bottom: .5rem;
+  border-radius: .35rem;
+  font-variant-numeric: tabular-nums;
+}
+table { border-collapse: collapse; width: 100%; margin-bottom: 1rem; font-size: .9rem; }
+th, td { padding: .4rem; border-bottom: 1px solid var(--line); text-align: left; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+@media (max-width: 42rem) {
+  .layout { grid-template-columns: minmax(0, 1fr); margin: .5rem auto; padding: 0 .5rem; }
+  nav { display: flex; flex-wrap: wrap; gap: .2rem; border-radius: .6rem .6rem 0 0; }
+  .nav-item { padding: .5rem; font-size: .9rem; }
+  main { border-radius: 0 0 .6rem .6rem; }
+  .conversation, .channel-head { padding-inline: .8rem; }
+  .post { gap: .45rem; }
+}

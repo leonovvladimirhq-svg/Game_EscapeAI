@@ -7,3 +7,4 @@ __pycache__/
 .ssh/
 *.pem
 *.key
+/prototip-interfeisa/messenger.sqlite3*

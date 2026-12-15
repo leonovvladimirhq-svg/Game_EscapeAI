@@ -9,6 +9,7 @@ ExecStart=/usr/bin/python3 -u /opt/game-escape-ai/app.py --port 8765
 Restart=on-failure
 RestartSec=2s
 DynamicUser=yes
+StateDirectory=game-escape-ai
 NoNewPrivileges=yes
 PrivateTmp=yes
 ProtectHome=yes

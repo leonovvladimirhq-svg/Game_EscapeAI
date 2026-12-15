@@ -7,11 +7,14 @@ from pathlib import Path
 from urllib.parse import urlsplit
 import webbrowser
 
+import messenger
+
 
 ROOT = Path(__file__).resolve().parent
 ASSETS = {
     "/desktop.css": ("desktop.css", "text/css"),
     "/desktop.js": ("desktop.js", "text/javascript"),
+    "/messenger.css": ("messenger.css", "text/css"),
 }
 
 
@@ -67,7 +70,14 @@ WINDOWS = (
     Window(
         "channels", "Каналы", "#",
         tabs("channels", (
-            ("Общий", channel("Общий", "Здесь появится переписка участников.")),
+            ("Общий", """
+                <div class="channel-head"><strong>Мессенджер</strong></div>
+                <div class="simple-body">
+                  <p>Проверь посты и фото-улики.</p>
+                  <p><a href="/messenger" target="_blank" rel="noopener">
+                    Открыть мессенджер в новой вкладке</a></p>
+                </div>
+            """),
             ("Объявления", channel("Объявления", "Здесь появятся сообщения ведущего.")),
             ("Архив", channel("Архив", "Здесь появятся сохранённые сообщения.")),
         ), vertical=True),
@@ -267,8 +277,14 @@ class DesktopHandler(BaseHTTPRequestHandler):
     def do_HEAD(self):
         self.serve_resource(send_body=False)
 
+    def do_POST(self):
+        messenger.submit(self)
+
     def serve_resource(self, send_body=True):
         path = urlsplit(self.path).path
+        if path == messenger.BASE or path.startswith(f"{messenger.BASE}/"):
+            messenger.serve(self, send_body)
+            return
         if path == "/":
             content, media_type = render_desktop().encode("utf-8"), "text/html"
         elif path in ASSETS:
@@ -278,13 +294,22 @@ class DesktopHandler(BaseHTTPRequestHandler):
             self.send_error(404)
             return
 
+        self.send_resource(content, media_type, send_body)
+
+    def send_resource(self, content, media_type, send_body, *, cookie=None):
         self.send_response(200)
         self.send_header("Content-Type", f"{media_type}; charset=utf-8")
         self.send_header("Content-Length", str(len(content)))
         self.send_header("Cache-Control", "no-store")
+        if cookie:
+            self.send_header("Set-Cookie", cookie)
         self.end_headers()
         if send_body:
             self.wfile.write(content)
+
+
+class DesktopServer(ThreadingHTTPServer):
+    request_queue_size = 64
 
 
 def main():
@@ -293,7 +318,7 @@ def main():
     parser.add_argument("--open", action="store_true", help="Открыть игру в браузере.")
     options = parser.parse_args()
 
-    with ThreadingHTTPServer(("127.0.0.1", options.port), DesktopHandler) as server:
+    with DesktopServer(("127.0.0.1", options.port), DesktopHandler) as server:
         url = f"http://127.0.0.1:{server.server_port}/"
         print(f"Прототип запущен: {url}", flush=True)
         if options.open:
