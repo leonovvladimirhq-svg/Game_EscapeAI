@@ -35,6 +35,11 @@ button { color: inherit; cursor: pointer; }
   place-items: center;
   padding: clamp(18px, 5vw, 56px);
 }
+.intro-stage:has(.letter-card:not([hidden])) {
+  background:
+    linear-gradient(180deg, #07151b24, #07151b60),
+    url("/server-laboratorii.webp") center / cover no-repeat;
+}
 .intro-card {
   width: min(100%, 660px);
   padding: clamp(20px, 5vw, 48px);
@@ -58,22 +63,9 @@ button { color: inherit; cursor: pointer; }
 }
 .letter-card { width: min(100%, 720px); padding: clamp(20px, 3.5vw, 36px); }
 .letter-head {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) clamp(90px, 17vw, 156px);
-  align-items: center;
-  gap: clamp(10px, 3vw, 24px);
   padding-bottom: 16px;
   margin-bottom: 16px;
   border-bottom: 1px solid var(--line);
-}
-.letter-head img {
-  display: block;
-  width: 100%;
-  height: auto;
-  aspect-ratio: 3 / 2;
-  object-fit: cover;
-  border: 1px solid var(--line);
-  border-radius: 6px;
 }
 .letter-head h1 { margin: 0 0 10px; font-size: clamp(1.6rem, 3.4vw, 2.45rem); }
 .intro-card .letter-label { margin-bottom: 8px; color: var(--mint); font: .875rem var(--mono); }
