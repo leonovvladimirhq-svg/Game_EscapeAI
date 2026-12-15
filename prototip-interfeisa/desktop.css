@@ -391,6 +391,29 @@ button { color: inherit; cursor: pointer; }
 .agent-version summary { color: var(--amber); font-weight: 650; cursor: pointer; }
 .agent-version p { margin: 0; color: var(--muted); font-size: .85rem; }
 .agent-next-day { align-self: start; margin-top: 1rem; }
+.case-decision { margin-top: .75rem; }
+.finale-dialog {
+  width: min(660px, calc(100vw - 24px));
+  max-height: min(780px, calc(100dvh - 24px));
+  padding: clamp(14px, 3vw, 26px);
+  color: var(--text);
+  background: #15292e;
+  border: 1px solid #477177;
+  border-radius: .75rem;
+  box-shadow: 0 16px 70px #000b;
+}
+.finale-dialog::backdrop { background: #071014cc; }
+.finale-dialog header { display: flex; align-items: start; justify-content: space-between; gap: .75rem; }
+.finale-dialog h2 { margin: 0 0 .75rem; }
+.finale-dialog h3 { margin: .85rem 0 .45rem; color: var(--amber); }
+.finale-dialog p { margin: 0 0 .75rem; }
+.finale-dialog dt { margin-top: .55rem; font-weight: 650; }
+.finale-dialog dd { margin: .2rem 0 .65rem; }
+.finale-dialog fieldset { display: grid; gap: .45rem; margin: .75rem 0; padding: .65rem; border: 1px solid #477177; }
+.finale-dialog fieldset label { display: flex; gap: .5rem; align-items: baseline; padding: .25rem; }
+.finale-dialog input { accent-color: var(--amber); }
+.finale-letter { border: 1px solid var(--amber); padding: .5rem 1rem; border-radius: .5rem; }
+#finale-feedback { margin: .8rem 0 0; color: var(--amber); }
 @media (max-width: 590px) {
   .agent-room { grid-template-columns: 1fr; }
   .agent-portrait { height: 10rem; object-position: center 24%; }

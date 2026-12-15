@@ -301,7 +301,7 @@ function renderClock() {
   const reviewing = day && team.day === 2 && remaining === 0;
   const label = reviewing ? "Разбор версии" : day ? "До конца дня" : "До конца ночи";
   phaseLabel.textContent = preview === 1 ? "Проверка" : day ? `День ${team.day} из 3` :
-    night ? `Ночь ${team.day}` : team.day === 3 ? "Расследование завершено" : "Ожидание";
+    night ? `Ночь ${team.day}` : team.day === 3 ? "День 3 · подведение итогов" : "Ожидание";
   clockLabel.textContent = label;
   countdown.setAttribute("aria-label", label);
   const clockHidden = remaining === null || team.phase === "waiting" || reviewing;

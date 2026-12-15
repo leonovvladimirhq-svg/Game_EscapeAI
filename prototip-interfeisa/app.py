@@ -9,6 +9,7 @@ import webbrowser
 
 import action_journal
 import agent_chat
+import finale
 import game_access
 import messenger
 import photo_gallery
@@ -24,6 +25,7 @@ ASSETS = {
     "/ballot.js": ("ballot.js", "text/javascript"),
     "/agent.js": ("agent.js", "text/javascript"),
     "/journal.js": ("journal.js", "text/javascript"),
+    "/finale.js": ("finale.js", "text/javascript"),
     "/ii-agent.webp": ("ii-agent.webp", "image/webp"),
     "/server-laboratorii.webp": ("server-laboratorii.webp", "image/webp"),
     "/robot-torgovets.webp": ("robot-torgovets.webp", "image/webp"),
@@ -163,6 +165,7 @@ WINDOWS = (
           <label for="case-notes">Заметки</label>
           <textarea id="case-notes" rows="5"
             placeholder="Что стоит проверить?"></textarea>
+          <button type="button" class="case-decision" id="open-finale" hidden>Принять решение</button>
         </div>
         """,
     ),
@@ -321,6 +324,7 @@ def render_desktop():
       <link rel="icon" href="data:,">
       <link rel="stylesheet" href="/desktop.css">
       <script src="/agent.js" defer></script>
+      <script src="/finale.js" defer></script>
       <script src="/desktop.js" defer></script>
       <script src="/journal.js" defer></script>
     </head>
@@ -361,6 +365,13 @@ def render_desktop():
           </button>
           <div class="dock-apps">{dock}</div>
         </nav>
+        <dialog class="finale-dialog" id="finale-dialog" aria-labelledby="finale-title">
+          <header><h2 id="finale-title">Решение по делу</h2>
+            <form method="dialog"><button type="submit" aria-label="Закрыть решение по делу">Закрыть</button></form>
+          </header>
+          <div id="finale-content"></div>
+          <p id="finale-feedback" role="status" hidden></p>
+        </dialog>
       </div>
     </body>
     </html>
@@ -380,6 +391,8 @@ class DesktopHandler(BaseHTTPRequestHandler):
             self.leave_team(game_access.mode(parse_qs(request.query)))
         elif request.path == agent_chat.API:
             agent_chat.serve(self, post=True)
+        elif request.path == finale.API:
+            finale.serve(self, post=True)
         elif request.path.startswith(f"{trader.BASE}/"):
             trader.serve(self, post=True)
         else:
@@ -412,6 +425,9 @@ class DesktopHandler(BaseHTTPRequestHandler):
             return
         if path == agent_chat.API and send_body:
             agent_chat.serve(self)
+            return
+        if path == finale.API and send_body:
+            finale.serve(self)
             return
         if path == action_journal.API:
             action_journal.serve(self, query, send_body)
@@ -462,6 +478,7 @@ def main():
 
     trader.initialize()
     agent_chat.initialize()
+    finale.initialize()
     with DesktopServer(("127.0.0.1", options.port), DesktopHandler) as server:
         url = f"http://127.0.0.1:{server.server_port}/"
         print(f"Прототип запущен: {url}", flush=True)

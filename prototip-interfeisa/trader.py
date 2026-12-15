@@ -456,7 +456,7 @@ def view(db, team, game, result):
         "nickname": team["nickname"], "phase": current_phase, "remaining": remaining,
         "rewards": rewards, "purchased": [row["product"] for row in purchased], "balance": balance,
         "day": game["day"], "age_claimed": bool(winner),
-        "agent_closed": agent_channel_closed(game),
+        "agent_closed": game["day"] == 2 and agent_channel_closed(game),
         "rehearse_third": game["preview"] == game_access.AGENT_PREVIEW and game["day"] == 2
         and bool(game["day_ended"]) and current_phase == "waiting",
         "age_won": bool(winner and winner["token"] == team["token"]),

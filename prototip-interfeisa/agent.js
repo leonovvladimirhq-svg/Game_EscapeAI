@@ -50,16 +50,18 @@
       journalUnlocked = true;
       window.dispatchEvent(new CustomEvent("gameai:journal-unlocked", {detail: previewQuery}));
     }
-    if (data.day < (phase?.day || day) || ((closed || phase?.closed) && !data.closed)) return;
+    if (data.day < (phase?.day || day) || (data.day === day && closed && !data.closed)
+        || (data.day === phase?.day && phase.closed && !data.closed)) return;
     day = data.day;
     closed = data.closed;
     form.hidden = closed;
-    versionPanel.hidden = closed || !journalUnlocked;
+    versionPanel.hidden = day !== 2 || closed || !journalUnlocked;
+    if (day === 3) input.placeholder = "Например, что помогло бы проверить расход ресурсов?";
     showMessages(data.messages);
     showStatus(closed
       ? day === 2
         ? "Канал закрыт. После десятиминутного перерыва откроется третий день."
-        : "Запись доставлена. Прямой канал закрыт."
+        : "Решение принято. Разговор с агентом завершён."
       : data.feedback || {
         busy: "У команды уже есть реплика в ожидании ответа.",
         limit: "Лимит сообщений пока исчерпан. Если журнал открыт, можно отправить итоговую версию.",
@@ -85,6 +87,7 @@
     nextButton.hidden = !detail.next;
     if (changed) refresh();
   });
+  window.addEventListener("gameai:finale-decided", refresh);
 
   async function send(payload, focusTarget) {
     if (!payload.question || sending || closed) return;
