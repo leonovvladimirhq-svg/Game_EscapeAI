@@ -214,7 +214,7 @@ def render(page, vote, unlocked, query, db):
 
 def serve(handler, send_body):
     url = urlsplit(handler.path)
-    page = url.path.removeprefix(BASE).strip("/") or "investigation"
+    page = url.path[len(BASE):].strip("/") or "investigation"
     if page not in PAGES:
         handler.send_error(404)
         return
