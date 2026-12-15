@@ -473,11 +473,23 @@ async function openInventoryItem(item) {
       renderRetry(item, state.item);
     } else {
       for (const section of state.item.sections) {
+        const group = document.createElement("section");
         const title = document.createElement("h4");
         const text = document.createElement("p");
         title.textContent = section.title;
         text.textContent = section.text;
-        itemBody.append(title, text);
+        group.append(title, text);
+        if (section.fragments?.length) {
+          const list = document.createElement("ul");
+          list.className = "archive-fragments";
+          for (const fragment of section.fragments) {
+            const entry = document.createElement("li");
+            entry.textContent = fragment;
+            list.append(entry);
+          }
+          group.append(list);
+        }
+        itemBody.append(group);
       }
     }
     message(inventoryStatus, "");

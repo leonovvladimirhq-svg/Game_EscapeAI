@@ -481,6 +481,20 @@ button { color: inherit; cursor: pointer; }
 }
 .inventory-item h3, .inventory-content h3 { margin: 0 0 8px; }
 .inventory-content, #inventory-status { margin-top: 12px; }
+.inventory-content section + section { margin-top: 18px; }
+.inventory-content h4 { margin: 0 0 6px; }
+.archive-fragments {
+  display: grid;
+  gap: 7px;
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+}
+.archive-fragments li {
+  padding: 7px 10px;
+  border-left: 2px solid #477469;
+  background: #0c2026;
+}
 .inventory-item button, .inventory-content button, .host-page button {
   background: #214841;
   border: 1px solid #477469;

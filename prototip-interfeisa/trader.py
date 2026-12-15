@@ -30,6 +30,30 @@ REWARD_TEXT = {
     "post": "подтвердила находку в ленте",
     "photo": "подтвердила фото-улику",
 }
+ARCHIVE_SECTIONS = [
+    {
+        "title": "Обрывки запросов к тексту",
+        "text": "Отметь совпавшую деталь и сверь утверждение с источником. Один фрагмент может подходить нескольким постам.",
+        "fragments": [
+            "…сожми историческую справку до двух строк. Оставь одну точную деталь, остальной контекст сократи…",
+            "…начни с того, что можно увидеть своими глазами. Объяснение умести в одно короткое предложение…",
+            "…возьми знакомое правило и перенеси его в другие условия. Напиши как короткую заметку из опыта…",
+            "…напиши короткую новость о природном событии. Добавь один ориентир, по которому читатель представит место…",
+            "…сделай анонс экспедиции. Укажи одну деталь из старой заметки и расскажи, что команда собирается изучить…",
+        ],
+    },
+    {
+        "title": "Обрывки запросов к изображениям",
+        "text": "Пять эскизов для будущих кадров. Изображения ещё не сгенерированы.",
+        "fragments": [
+            "…покажи объект в космосе крупным планом. Оставь светлый край, а остальную часть скрой в тени…",
+            "…сними сверху. Пусть полоса другого цвета идёт вдоль берега, а в углу остаётся знакомый ориентир…",
+            "…сними снизу, как очевидец. За ближним склоном поднимается облако, на переднем плане видны знакомые силуэты…",
+            "…покажи рабочий стол крупным планом. Рядом с прибором оставь лист с записями, края кадра чуть расфокусируй…",
+            "…сделай кадр с камеры экспедиции. В узком луче света видны образец и метка масштаба, дальше детали теряются…",
+        ],
+    },
+]
 
 
 def shop_html():
@@ -87,7 +111,8 @@ def initialize():
         db.executescript("""
             CREATE TABLE IF NOT EXISTS trader_teams (
                 token TEXT PRIMARY KEY, preview INTEGER NOT NULL,
-                started REAL NOT NULL, nickname TEXT
+                started REAL NOT NULL, nickname TEXT,
+                round INTEGER NOT NULL DEFAULT 1, active INTEGER NOT NULL DEFAULT 1
             );
             CREATE TABLE IF NOT EXISTS trader_rewards (
                 id INTEGER PRIMARY KEY, token TEXT NOT NULL, source TEXT NOT NULL,
@@ -115,11 +140,13 @@ def initialize():
         """)
         # У команд старого прототипа сохраняются имена и награды первого прогона.
         columns = {row["name"] for row in db.execute("PRAGMA table_info(trader_teams)")}
-        if "round" not in columns:
+        if {"round", "active"} - columns:
             db.execute("BEGIN IMMEDIATE")
             columns = {row["name"] for row in db.execute("PRAGMA table_info(trader_teams)")}
             if "round" not in columns:
                 db.execute("ALTER TABLE trader_teams ADD COLUMN round INTEGER NOT NULL DEFAULT 1")
+            if "active" not in columns:
+                db.execute("ALTER TABLE trader_teams ADD COLUMN active INTEGER NOT NULL DEFAULT 1")
 
 
 def game_round(db, preview):
@@ -259,10 +286,7 @@ def inventory_content(db, token, product):
     if not order or order["status"] not in ("open", "used"):
         return None
     if product == 2:
-        return {"sections": [
-            {"title": "Сообщения", "text": "«Напиши короткий пост по мотивам заметки. Добавь конкретную деталь…» Проверь, есть ли эта деталь в исходной публикации."},
-            {"title": "Изображения", "text": "«Сделай изображение похожим на фото для публикации. Сохрани общую сцену…» Сравни кадр с оригиналом и сверь подпись."},
-        ]}
+        return {"sections": ARCHIVE_SECTIONS}
     if product == 3:
         attempt = db.execute(
             "SELECT correct FROM photo_attempts WHERE token = ? AND attempt = 2", (token,)
@@ -285,21 +309,38 @@ def read_cookie(handler, name):
 
 def select_team(db, token, game):
     return db.execute("""
-        SELECT * FROM trader_teams WHERE token = ? AND preview = ? AND round = ?
+        SELECT * FROM trader_teams WHERE token = ? AND preview = ? AND round = ? AND active = 1
     """, (token, game["preview"], game["number"])).fetchone()
 
 
-def team_cookie(handler, preview):
+def team_cookie_names(preview):
     name = "gameai_preview" if preview else "gameai_team"
     legacy = "trader_preview" if preview else "trader_team"
+    return name, legacy
+
+
+def team_cookie(handler, preview):
+    name, legacy = team_cookie_names(preview)
     current = read_cookie(handler, name)
     return name, current, current or read_cookie(handler, legacy)
+
+
+def leave_team(handler, preview):
+    token = team_cookie(handler, preview)[2]
+    with closing(connect()) as db, db:
+        db.execute("BEGIN IMMEDIATE")
+        game = game_round(db, preview)
+        db.execute("""
+            UPDATE trader_teams SET active = 0 WHERE token = ? AND preview = ? AND round = ?
+        """, (token, preview, game["number"]))
+    return game
 
 
 def host_view(db, game, action, data):
     preview, number, day = game["preview"], game["number"], game["day"]
     teams = db.execute("""
-        SELECT rowid AS id, * FROM trader_teams WHERE preview = ? AND round = ? AND started > 0
+        SELECT rowid AS id, * FROM trader_teams
+        WHERE preview = ? AND round = ? AND started > 0 AND active = 1
         ORDER BY nickname, token
     """, (preview, number)).fetchall()
     now = time.time()
@@ -340,7 +381,7 @@ def host_view(db, game, action, data):
     pending = db.execute("""
         SELECT t.rowid AS team, t.nickname, o.product FROM trader_orders AS o
         JOIN trader_teams AS t ON t.token = o.token
-        WHERE t.preview = ? AND t.round = ? AND o.status = 'pending' ORDER BY o.rowid
+        WHERE t.preview = ? AND t.round = ? AND t.active = 1 AND o.status = 'pending' ORDER BY o.rowid
     """, (preview, number))
     return {
         "result": result, "round": number, "day": day, "next_ready": next_ready,
