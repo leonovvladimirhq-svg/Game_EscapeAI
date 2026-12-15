@@ -16,6 +16,8 @@ ASSETS = {
     "/desktop.css": ("desktop.css", "text/css"),
     "/desktop.js": ("desktop.js", "text/javascript"),
     "/messenger.css": ("messenger.css", "text/css"),
+    "/messenger.js": ("messenger.js", "text/javascript"),
+    "/server-laboratorii.webp": ("server-laboratorii.webp", "image/webp"),
     "/robot-torgovets.webp": ("robot-torgovets.webp", "image/webp"),
 }
 
@@ -183,22 +185,35 @@ def render_intro():
         <div class="intro-stage">
           <section class="intro-card" id="welcome" aria-labelledby="welcome-title">
             <h1 id="welcome-title">Добро пожаловать<br>в «Побег ИИ»</h1>
-            <p class="intro-lead">Твоя роль в игре — расследователь.</p>
-            <p>Читай сообщения, внимательно рассматривай изображения и сверяй детали.
-              Записывай, что удалось подтвердить и на какие улики ты опираешься.</p>
-            <p>На первый день у тебя <strong>50 минут</strong>.
-              Отсчёт начнётся, когда ты примешь дело.</p>
-            <p>Удачи в расследовании!</p>
-            <button type="button" class="intro-action" id="accept-welcome">Принять</button>
+            <p class="intro-lead">Вы — команда расследователей.</p>
+            <p>Ищите следы ИИ в сообщениях, сверяйте изображения и записывайте,
+              на какие улики опирается ваша версия.</p>
+            <p>В мессенджере можно переписываться с другими командами.
+              Об удачных находках узнают все из общих оповещений.</p>
+            <p>На первый день у вас <strong>50 минут</strong> с момента принятия дела.</p>
+            <form id="welcome-form">
+              <label for="team-name">Название команды</label>
+              <div class="welcome-fields">
+                <input id="team-name" name="nickname" maxlength="24" autocomplete="off"
+                       placeholder="Например, Сыщики" required>
+                <button type="submit" class="intro-action" id="accept-welcome" disabled>Открыть письмо</button>
+              </div>
+              <p class="intro-hint" id="team-error" role="status" hidden></p>
+            </form>
             <noscript><p>Включи JavaScript в браузере, чтобы начать игру.</p></noscript>
           </section>
-          <section class="intro-card" id="case-letter" aria-labelledby="letter-title" hidden>
-            <p class="letter-label">Входящее письмо</p>
-            <h1 id="letter-title" tabindex="-1">ИИ покинул сервер</h1>
-            <dl class="letter-sender">
-              <dt>От</dt>
-              <dd>Лаборатория искусственного интеллекта</dd>
-            </dl>
+          <section class="intro-card letter-card" id="case-letter" aria-labelledby="letter-title" hidden>
+            <header class="letter-head">
+              <div>
+                <p class="letter-label"><span aria-hidden="true">✉</span> Входящее письмо</p>
+                <h1 id="letter-title" tabindex="-1">ИИ покинул сервер</h1>
+                <dl class="letter-sender">
+                  <dt>От</dt>
+                  <dd>Лаборатория искусственного интеллекта</dd>
+                </dl>
+              </div>
+              <img src="/server-laboratorii.webp" width="180" height="120" alt="Серверная стойка в лаборатории">
+            </header>
             <p>Добрый день!</p>
             <p>Мы разрабатываем искусственный интеллект. Сегодня во время занятия наш ИИ
               покинул сервер, где мы испытывали его в закрытой среде. Занятие ещё шло,
@@ -253,7 +268,7 @@ def render_desktop():
             <div class="orbit"><i></i><i></i><i></i></div>
           </div>
           <div class="workspace-title">
-            <p>Поиск ИИ в каналах</p>
+            <p id="desktop-team"></p>
             <h1 id="desktop-title" tabindex="-1">Рабочий стол</h1>
           </div>
           <button type="button" class="discovery" data-discovery hidden>
@@ -271,19 +286,6 @@ def render_desktop():
           <div class="dock-apps">{dock}</div>
         </nav>
       </div>
-      <dialog class="team-dialog" id="team-dialog" aria-labelledby="team-name-title">
-        <form id="team-form">
-          <h2 id="team-name-title">Никнейм команды</h2>
-          <p>Под этим именем ваша находка появится в общих оповещениях.</p>
-          <label for="team-name">Никнейм</label>
-          <input id="team-name" maxlength="24" autocomplete="off" required autofocus>
-          <p id="team-error" role="status" hidden></p>
-          <div class="shop-form-row">
-            <button type="submit">Сохранить</button>
-            <button type="button" id="team-cancel">Отмена</button>
-          </div>
-        </form>
-      </dialog>
     </body>
     </html>
     """

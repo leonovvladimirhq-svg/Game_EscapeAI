@@ -15,7 +15,12 @@ AI_POSTS = {4, 9, 14, 18}
 TOP_SIZE = len(AI_POSTS)
 PHOTOS = {1: "18:20", 2: "18:45", 3: "19:10"}
 PHOTO_TIME = "18:45"
-PAGES = {"investigation": "Расследование", "evidence": "Улики", "channel": "Закрытый канал"}
+PAGES = {
+    "investigation": "Расследование",
+    "evidence": "Улики",
+    "channel": "Закрытый канал",
+    "teams": "Чат команд",
+}
 BASE = "/messenger"
 
 
@@ -209,6 +214,20 @@ def render(page, vote, unlocked, query, db):
       <div class="conversation">{feedback}{content}</div>
     </main>
   </div>
+    elif page == "teams":
+        content = """
+            <p class="team-chat-status" id="chat-status" role="status">Подключаемся к чату…</p>
+            <section id="team-chat" aria-label="Переписка команд" hidden>
+              <p class="chat-team" id="chat-team"></p>
+              <ol class="chat-messages" id="chat-messages" aria-label="Сообщения команд"></ol>
+              <p id="chat-empty">Пока никто не написал.</p>
+              <form id="chat-form" class="chat-form">
+                <label class="sr-only" for="chat-input">Сообщение командам</label>
+                <input id="chat-input" maxlength="250" placeholder="Напишите сообщение" required>
+                <button type="submit">Отправить</button>
+              </form>
+            </section>
+        """
 </body>
 </html>"""
 
@@ -225,6 +244,7 @@ def serve(handler, send_body):
         state = db.execute("SELECT vote, unlocked FROM players WHERE token = ?", (token,)).fetchone()
         vote, unlocked = state or (None, False)
         if page == "channel" and not unlocked:
+  {'<script src="/messenger.js" defer></script>' if page == "teams" else ""}
             redirect(handler, "evidence")
             return
         if state is None and send_body:

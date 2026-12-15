@@ -84,11 +84,18 @@ def connect():
                 token TEXT NOT NULL, product INTEGER NOT NULL, price INTEGER NOT NULL,
                 PRIMARY KEY(token, product)
             );
+            CREATE TABLE IF NOT EXISTS team_messages (
+                id INTEGER PRIMARY KEY,
+                token TEXT NOT NULL,
+                body TEXT NOT NULL
+            );
         """)
     return db
 
 
 def phase(team, now):
+    if not team["started"]:
+        return "setup", None
     remaining = team["started"] + DAY - now
     if team["preview"]:
         return "night", None
@@ -111,17 +118,16 @@ def wallet(db, token):
     )
 
 
+def team_name(data):
+    name = data.get("nickname")
+    if not isinstance(name, str):
+        return None
+    name = name.strip()
+    return name if re.fullmatch(r"[\w .-]{1,24}", name) and any(c.isalnum() for c in name) else None
+
+
 def apply_action(db, team, action, data):
     token = team["token"]
-    if action == "name":
-        name = data.get("nickname")
-        if not isinstance(name, str) or not re.fullmatch(r"[\w .-]{1,24}", name.strip()):
-            return "invalid_name"
-        db.execute(
-            "UPDATE trader_teams SET nickname = ? WHERE token = ? AND nickname IS NULL",
-            (name.strip(), token),
-        )
-        return "ok"
 
     if action in ("guess", "buy") and phase(team, time.time())[0] != "night":
         return "closed"
@@ -156,6 +162,25 @@ def apply_action(db, team, action, data):
     return "ok"
 
 
+def chat_view(db, team, post, data):
+    if team is None or not team["nickname"] or not team["started"]:
+        return {"result": "start_required", "team": None, "messages": []}
+    result = "ok"
+    if post:
+        body = data.get("message")
+        if not isinstance(body, str) or not 1 <= len(body.strip()) <= 250:
+            result = "invalid_message"
+        else:
+            body = body.strip().encode("utf-8", errors="replace").decode("utf-8")
+            db.execute("INSERT INTO team_messages (token, body) VALUES (?, ?)", (team["token"], body))
+    rows = db.execute("""
+        SELECT m.id, m.body, t.nickname
+        FROM team_messages AS m JOIN trader_teams AS t ON t.token = m.token
+        WHERE t.preview = ? ORDER BY m.id DESC LIMIT 50
+    """, (team["preview"],)).fetchall()
+    return {"result": result, "team": team["nickname"], "messages": [dict(row) for row in reversed(rows)]}
+
+
 def view(db, team, preview, result):
     state = {"result": result, "total": len(REWARD_TEXT), "team": None, "events": []}
     if team is None:
@@ -181,7 +206,7 @@ def view(db, team, preview, result):
 def serve(handler, *, post=False):
     request = urlsplit(handler.path)
     action = request.path[len(BASE) + 1:]
-    allowed = ("start", "name", "guess", "discover", "buy") if post else ("state",)
+    allowed = ("start", "name", "guess", "discover", "buy", "chat") if post else ("state", "chat")
     if action not in allowed:
         handler.send_error(404)
         return
@@ -198,7 +223,7 @@ def serve(handler, *, post=False):
         length = handler.headers.get("Content-Length", "")
         if (
             handler.headers.get_content_type() != "application/json"
-            or not re.fullmatch(r"[0-9]{1,3}", length) or int(length) > 512
+            or not re.fullmatch(r"[0-9]{1,4}", length) or int(length) > 4096
         ):
             handler.send_error(400)
             return
@@ -219,18 +244,32 @@ def serve(handler, *, post=False):
         select_team = "SELECT * FROM trader_teams WHERE token = ? AND preview = ?"
         team = db.execute(select_team, (token, preview)).fetchone()
         result = "ok"
-        if action == "start" and team is None:
-            token = secrets.token_hex(16)
-            db.execute(
-                "INSERT INTO trader_teams (token, preview, started) VALUES (?, ?, ?)",
-                (token, preview, time.time()),
-            )
-            cookie = f"{cookie_name}={token}; Path={BASE}; HttpOnly; SameSite=Strict; Max-Age=2592000"
-            if handler.headers.get("X-Forwarded-Proto") == "https":
-                cookie += "; Secure"
-        elif post and action != "start":
-            result = apply_action(db, team, action, data) if team else "start_required"
-        if post:
-            team = db.execute(select_team, (token, preview)).fetchone()
-        state = view(db, team, preview, result)
-    handler.send_resource(json.dumps(state, ensure_ascii=False).encode(), "application/json", True, cookie=cookie)
+        if action == "chat":
+            state = chat_view(db, team, post, data)
+        else:
+            if action == "name":
+                name = team_name(data)
+                if name is None:
+                    result = "invalid_name"
+                elif team is None:
+                    token = secrets.token_hex(16)
+                    db.execute(
+                        "INSERT INTO trader_teams (token, preview, started, nickname) VALUES (?, ?, 0, ?)",
+                        (token, preview, name),
+                    )
+                    cookie = f"{cookie_name}={token}; Path={BASE}; HttpOnly; SameSite=Strict; Max-Age=2592000"
+                    if handler.headers.get("X-Forwarded-Proto") == "https":
+                        cookie += "; Secure"
+                elif team["nickname"] is None:
+                    db.execute("UPDATE trader_teams SET nickname = ? WHERE token = ?", (name, token))
+            elif action == "start":
+                if team is None or not team["nickname"]:
+                    result = "name_required"
+                elif not team["started"]:
+                    db.execute("UPDATE trader_teams SET started = ? WHERE token = ?", (time.time(), token))
+            elif post:
+                result = apply_action(db, team, action, data) if team and team["started"] else "start_required"
+            if post:
+                team = db.execute(select_team, (token, preview)).fetchone()
+            state = view(db, team, preview, result)
+    handler.send_resource(json.dumps(state).encode(), "application/json", True, cookie=cookie)

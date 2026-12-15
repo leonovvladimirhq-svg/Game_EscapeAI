@@ -56,14 +56,34 @@ button { color: inherit; cursor: pointer; }
   font-size: 1.14rem;
   font-weight: 650;
 }
-.intro-card .letter-label { color: var(--mint); font: .875rem var(--mono); }
+.letter-card { width: min(100%, 720px); padding: clamp(20px, 3.5vw, 36px); }
+.letter-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(90px, 17vw, 156px);
+  align-items: center;
+  gap: clamp(10px, 3vw, 24px);
+  padding-bottom: 16px;
+  margin-bottom: 16px;
+  border-bottom: 1px solid var(--line);
+}
+.letter-head img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 3 / 2;
+  object-fit: cover;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.letter-head h1 { margin: 0 0 10px; font-size: clamp(1.6rem, 3.4vw, 2.45rem); }
+.intro-card .letter-label { margin-bottom: 8px; color: var(--mint); font: .875rem var(--mono); }
+.letter-label span { margin-right: 4px; }
 .letter-sender {
   display: flex;
   align-items: baseline;
-  gap: 12px;
-  margin: 0 0 20px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--line);
+  gap: 8px;
+  margin: 0;
+  font-size: .92rem;
 }
 .letter-sender dt, .letter-signature { color: var(--muted); }
 .letter-sender dd { margin: 0; font-weight: 650; }
@@ -77,8 +97,23 @@ button { color: inherit; cursor: pointer; }
   color: var(--base);
   font-weight: 700;
 }
-.intro-action:hover { background: #a1f5df; }
+.intro-action:hover:not(:disabled) { background: #a1f5df; }
+.intro-action:disabled { opacity: .65; cursor: wait; }
 .intro-card .intro-hint { margin: 10px 0 0; color: var(--muted); font-size: .9rem; }
+#welcome-form { margin-top: 20px; }
+#welcome-form label { display: block; margin-bottom: 6px; font-weight: 650; }
+.welcome-fields { display: flex; flex-wrap: wrap; gap: 8px; }
+.welcome-fields input {
+  flex: 1 1 11rem;
+  min-width: 0;
+  padding: 8px 12px;
+  border: 1px solid #547174;
+  border-radius: 7px;
+  background: #0b1c22;
+  color: var(--text);
+  font: inherit;
+}
+.welcome-fields .intro-action { margin-top: 0; }
 
 .desktop {
   height: 100dvh;
@@ -157,6 +192,7 @@ button { color: inherit; cursor: pointer; }
   font: .875rem/1.4 var(--mono);
   letter-spacing: .065em;
 }
+#desktop-team { overflow-wrap: anywhere; }
 .workspace-title h1 {
   margin: 0;
   color: #ecfbf6;
@@ -402,9 +438,10 @@ button { color: inherit; cursor: pointer; }
 .shop p { margin: 9px 0; line-height: 1.45; }
 .shop details { padding-top: 4px; }
 .shop summary { color: var(--amber); cursor: pointer; }
-.shop label, .team-dialog label { display: block; margin: 8px 0 4px; }
+.shop label { display: block; margin: 8px 0 4px; }
 .shop-form-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.shop input, .team-dialog input {
+.shop input {
+  width: 6rem;
   max-width: 100%;
   padding: 7px;
   border: 1px solid #547174;
@@ -413,8 +450,7 @@ button { color: inherit; cursor: pointer; }
   color: var(--text);
   font: inherit;
 }
-.shop input { width: 6rem; }
-.shop button, .team-dialog button {
+.shop button {
   min-height: 36px;
   padding: 6px 10px;
   border: 1px solid #8c7449;
@@ -424,7 +460,7 @@ button { color: inherit; cursor: pointer; }
   font: inherit;
   cursor: pointer;
 }
-.shop button:hover:not(:disabled), .team-dialog button:hover { background: #4a3a25; }
+.shop button:hover:not(:disabled) { background: #4a3a25; }
 .shop button:disabled { opacity: .7; cursor: default; }
 .shop-products {
   display: grid;
@@ -441,17 +477,6 @@ button { color: inherit; cursor: pointer; }
   background: #11242a;
 }
 .shop-product span { display: inline-flex; gap: 6px; align-items: center; color: #b7ebbc; }
-.team-dialog {
-  width: min(420px, calc(100% - 32px));
-  border: 1px solid #8c7449;
-  border-radius: 8px;
-  padding: 20px;
-  background: #14262d;
-  color: var(--text);
-}
-.team-dialog::backdrop { background: #071114c7; }
-.team-dialog h2 { margin: 0; color: var(--amber); }
-.team-dialog .shop-form-row { margin-top: 12px; }
 .simple-body { padding: 17px 20px; }
 .simple-body p, .instructions { margin: 0; }
 .instructions { padding-left: 1.3rem; }
@@ -495,6 +520,8 @@ button { color: inherit; cursor: pointer; }
   border: 1px solid #8997ce;
   background: #272b48;
   color: #f2f0ff;
+  overflow-wrap: anywhere;
+  pointer-events: none;
 }
 
 .dock {

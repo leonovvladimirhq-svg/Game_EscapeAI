@@ -254,8 +254,10 @@ const askMerchant = document.querySelector("#ask-merchant");
 const ageQuestion = document.querySelector("#merchant-question");
 const purchaseMessage = document.querySelector("#purchase-message");
 const buyButtons = [...document.querySelectorAll("[data-buy]")];
-const teamDialog = document.querySelector("#team-dialog");
-const teamForm = document.querySelector("#team-form");
+const welcomeForm = document.querySelector("#welcome-form");
+const welcomeButton = document.querySelector("#accept-welcome");
+const teamName = document.querySelector("#team-name");
+const desktopTeam = document.querySelector("#desktop-team");
 const teamError = document.querySelector("#team-error");
 const preview = new URLSearchParams(location.search).get("proverka") === "magazin";
 const sessionKey = preview ? "escape-ai-shop-preview" : "escape-ai-day-one";
@@ -263,7 +265,6 @@ const networkError = "Связь с сервером прервалась. По�
 const ageSuccess = "Точно, 67! Спасибо, что напомнили. Вот вам планка из моего запаса.";
 let team;
 let phaseDeadline = null;
-let waitingAction;
 let requestInProgress = false;
 let refreshInProgress = false;
 let stateVersion = 0;
@@ -300,6 +301,12 @@ function renderClock() {
 
 function updateTrader(state) {
   team = state.team;
+  teamName.readOnly = Boolean(team?.nickname);
+  if (team?.nickname) {
+    teamName.value = team.nickname;
+    desktopTeam.textContent = `Команда «${team.nickname}»`;
+    desktopTeam.title = desktopTeam.textContent;
+  }
   if (!team) return;
   phaseDeadline = team.remaining === null ? null : performance.now() + team.remaining * 1000;
   renderClock();
@@ -322,6 +329,9 @@ function updateTrader(state) {
   }
   const latest = state.events[0]?.id ?? 0;
   if (eventHead !== latest) {
+    if (eventHead !== undefined && latest > eventHead && !desktop.hidden) {
+      showToast(state.events[0].text);
+    }
     announcementEmpty.hidden = Boolean(latest);
     announcements.replaceChildren(...state.events.map((event) => {
       const item = document.createElement("li");
@@ -350,14 +360,7 @@ async function runAction(action, data, onResult, onError) {
   if (requestInProgress) return;
   requestInProgress = true;
   try {
-    const result = await traderRequest(action, data);
-    if (result === "name_required") {
-      waitingAction = () => runAction(action, data, onResult, onError);
-      message(teamError, "");
-      teamDialog.showModal();
-    } else {
-      onResult(result);
-    }
+    onResult(await traderRequest(action, data));
   } catch {
     onError(networkError);
   } finally {
@@ -365,39 +368,9 @@ async function runAction(action, data, onResult, onError) {
   }
 }
 
-teamForm.addEventListener("submit", async (event) => {
-  event.preventDefault();
-  if (requestInProgress) return;
-  requestInProgress = true;
-  let next;
-  try {
-    const result = await traderRequest("name", { nickname: document.querySelector("#team-name").value });
-    if (result === "invalid_name") {
-      message(teamError, "Введи до 24 знаков. Подойдут буквы, цифры, пробел, точка, дефис и подчёркивание.");
-      return;
-    }
-    if (result !== "ok") throw new Error(networkError);
-    next = teamDialog.open ? waitingAction : undefined;
-    waitingAction = undefined;
-    teamDialog.close();
-  } catch {
-    message(teamError, networkError);
-  } finally {
-    requestInProgress = false;
-  }
-  next?.();
-});
-
-document.querySelector("#team-cancel").addEventListener("click", () => teamDialog.close());
-teamDialog.addEventListener("close", () => {
-  if (teamDialog.open) return;
-  waitingAction = undefined;
-});
-
 discovery.addEventListener("click", () => runAction("discover", {}, (result) => {
   if (result === "rewarded" || result === "already_rewarded") {
     evidence.launcher.focus({ preventScroll: true });
-    showToast("Найдена планка ОЗУ. Запись появилась в журнале.");
   }
 }, showToast));
 
@@ -472,7 +445,14 @@ async function startCase() {
   acceptCase.disabled = true;
   message(startError, "");
   try {
-    await traderRequest("start", {});
+    const result = await traderRequest("start", {});
+    if (result === "name_required") {
+      saveIntroProgress("");
+      letter.hidden = true;
+      welcome.hidden = false;
+      teamName.focus();
+      return;
+    }
     if (!team) throw new Error(networkError);
     saveIntroProgress("active");
     openDesktop();
@@ -484,17 +464,49 @@ async function startCase() {
   }
 }
 
-document.querySelector("#accept-welcome").addEventListener("click", () => {
-  saveIntroProgress("letter");
-  openLetter();
+welcomeForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (welcomeButton.disabled) return;
+  welcomeButton.disabled = true;
+  message(teamError, "");
+  const nickname = teamName.value.trim();
+  try {
+    const result = await traderRequest("name", { nickname });
+    if (result === "invalid_name") {
+      message(teamError, "Введите до 24 знаков. Используйте буквы или цифры. Можно добавить пробел, точку, дефис и подчёркивание.");
+      return;
+    }
+    if (!team?.nickname) throw new Error(networkError);
+    if (team.nickname !== nickname) {
+      message(teamError, `Этот браузер уже играет за команду «${team.nickname}».`);
+      return;
+    }
+    saveIntroProgress("letter");
+    openLetter();
+  } catch {
+    message(teamError, networkError);
+  } finally {
+    welcomeButton.disabled = false;
+  }
 });
 
 acceptCase.addEventListener("click", startCase);
 
-const introProgress = readIntroProgress();
-if (introProgress === "letter") {
-  openLetter();
-} else if (introProgress === "active" || /^\d+$/.test(introProgress ?? "")) {
-  openLetter();
-  startCase();
+async function restoreIntro() {
+  try {
+    await traderRequest("state");
+    if (!team?.nickname) return;
+    const progress = readIntroProgress();
+    if (team.phase !== "setup" && (progress === "active" || /^\d+$/.test(progress ?? ""))) {
+      openDesktop();
+    } else if (progress === "letter") {
+      openLetter();
+    }
+  } catch {
+    message(teamError, networkError);
+  } finally {
+    welcomeButton.disabled = false;
+  }
 }
+
+restoreIntro();
