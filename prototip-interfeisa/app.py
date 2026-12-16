@@ -3,6 +3,7 @@
 import argparse
 from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import os
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 import webbrowser
@@ -471,11 +472,40 @@ class DesktopServer(ThreadingHTTPServer):
     request_queue_size = 64
 
 
+def load_local_settings(path):
+    allowed = {
+        "GAMEAI_HOST_CODE", "GAMEAI_AGENT_REHEARSAL", "GAMEAI_AGENT_BASE_URL",
+        "GAMEAI_AGENT_MODEL", "GAMEAI_AGENT_API_KEY",
+    }
+    for number, line in enumerate(path.read_text(encoding="utf-8-sig").splitlines(), 1):
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        key, separator, value = line.partition("=")
+        key, value = key.strip(), value.strip()
+        if not separator or key not in allowed:
+            raise ValueError(f"{path.name}, строка {number}. Ожидается настройка из .env.example.")
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+            value = value[1:-1]
+        if value:
+            os.environ.setdefault(key, value)
+
+
 def main():
     parser = argparse.ArgumentParser(description="Запустить рабочий стол «Побега ИИ».")
     parser.add_argument("--port", type=int, default=8765, help="Порт локального сервера.")
     parser.add_argument("--open", action="store_true", help="Открыть игру в браузере.")
+    parser.add_argument("--env-file", type=Path, help="Прочитать настройки из указанного файла.")
     options = parser.parse_args()
+
+    local_settings = ROOT.parent / ".env.local"
+    settings = options.env_file or (local_settings if options.open and local_settings.is_file() else None)
+    if settings:
+        try:
+            load_local_settings(settings)
+        except (OSError, UnicodeError):
+            parser.error(f"Не удалось прочитать {settings.name} как текст UTF-8.")
+        except ValueError as error:
+            parser.error(str(error))
 
     trader.initialize()
     agent_chat.initialize()
