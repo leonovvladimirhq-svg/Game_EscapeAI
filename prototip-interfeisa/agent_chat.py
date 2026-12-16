@@ -161,20 +161,24 @@ def initialize():
                 reply TEXT,
                 pending INTEGER NOT NULL DEFAULT 1,
                 created REAL NOT NULL,
-                day INTEGER NOT NULL DEFAULT 2
+                day INTEGER NOT NULL DEFAULT 2,
+                archived INTEGER NOT NULL DEFAULT 0
             );
             CREATE INDEX IF NOT EXISTS agent_turns_team ON agent_turns (token, id);
             CREATE INDEX IF NOT EXISTS agent_turns_created ON agent_turns (created);
         """)
-        if "day" not in {row["name"] for row in db.execute("PRAGMA table_info(agent_turns)")}:
+        columns = {row["name"] for row in db.execute("PRAGMA table_info(agent_turns)")}
+        if "day" not in columns:
             db.execute("ALTER TABLE agent_turns ADD COLUMN day INTEGER NOT NULL DEFAULT 2")
+        if "archived" not in columns:
+            db.execute("ALTER TABLE agent_turns ADD COLUMN archived INTEGER NOT NULL DEFAULT 0")
         action_journal.initialize(db)
 
 
 def messages(db, token, limit, day=2):
     rows = db.execute("""
         SELECT question, reply FROM agent_turns
-        WHERE token = ? AND day = ? AND reply IS NOT NULL ORDER BY id DESC LIMIT ?
+        WHERE token = ? AND day = ? AND archived = 0 AND reply IS NOT NULL ORDER BY id DESC LIMIT ?
     """, (token, day, limit)).fetchall()
     return [
         {"role": role, "content": row[column]}
@@ -335,7 +339,7 @@ def reserve_turn(db, token, question, *, verdict=False, day=2):
     counts = db.execute("""
         SELECT COUNT(reply) AS total,
                MAX(CASE WHEN pending = 1 AND created > ? THEN 1 ELSE 0 END) AS busy
-        FROM agent_turns WHERE token = ? AND day = ?
+        FROM agent_turns WHERE token = ? AND day = ? AND archived = 0
     """, (now - 45, token, day)).fetchone()
     if counts["busy"]:
         return "busy", None, history
@@ -365,7 +369,8 @@ def complete_turn(turn, team, game, question, steps, history, *, verdict):
     with closing(trader.connect()) as db, db:
         db.execute("BEGIN IMMEDIATE")
         current = trader.game_round(db, game["preview"])
-        if (current["number"] != game["number"] or current["day"] != game["day"] or channel_closed(db, current)
+        if (current["number"] != game["number"] or current["day"] != game["day"]
+                or current["day_revision"] != game["day_revision"] or channel_closed(db, current)
                 or not trader.select_team(db, team["token"], current)):
             result, answer = "closed", None
         elif verdict and met:
@@ -412,7 +417,10 @@ def read_message(handler):
     question = data.get("question", "")
     if not isinstance(question, str) or not 1 <= len(question.strip()) <= (1600 if action == "verdict" else 800):
         return None
-    return action, question.strip().encode("utf-8", errors="replace").decode()
+    revision = data.get("day_revision", 0)
+    if type(revision) is not int:
+        return None
+    return action, question.strip().encode("utf-8", errors="replace").decode(), revision
 
 
 def serve(handler, *, post=False):
@@ -420,13 +428,13 @@ def serve(handler, *, post=False):
     if not game_access.allowed(handler, preview):
         handler.send_error(403)
         return
-    action, question = "chat", ""
+    action, question, revision = "chat", "", 0
     if post:
         message = read_message(handler)
         if message is None:
             handler.send_error(400)
             return
-        action, question = message
+        action, question, revision = message
     verdict = action == "verdict"
     feedback = ""
     turn = None
@@ -438,6 +446,9 @@ def serve(handler, *, post=False):
         team = trader.select_team(db, trader.team_cookie(handler, preview)[2], game)
         if game["day"] < 2 or not team or not team["started"]:
             handler.send_error(403)
+            return
+        if post and revision != game["day_revision"]:
+            handler.send_error(409)
             return
         token = team["token"]
         steps = action_journal.progress(db, token)
@@ -453,13 +464,14 @@ def serve(handler, *, post=False):
     if turn:
         result = complete_turn(turn, team, game, question, steps, history, verdict=verdict)
     with closing(trader.connect()) as db:
+        db.execute("BEGIN")
         transcript = messages(db, token, MAX_TURNS)
         journal_steps = action_journal.progress(db, token)
         current = trader.game_round(db, preview)
         current_team = trader.select_team(db, token, current)
         closed = channel_closed(db, current)
         discussion = messages(db, token, MAX_TURNS, 3) if current["day"] == 3 else []
-    if current["number"] != game["number"]:
+    if current["number"] != game["number"] or current["day_revision"] != game["day_revision"]:
         handler.send_error(409)
         return
     if not current_team:
@@ -468,6 +480,8 @@ def serve(handler, *, post=False):
     version_accepted = bool(current_team["version_accepted"])
     if version_accepted:
         add_motive_opening(transcript)
+    if current["day"] == 2 or transcript:
+        transcript.insert(0, {"role": "assistant", "content": GREETING})
     if closed or current["day"] == 3:
         transcript.append({"role": "assistant", "content": MOTIVE_SIGNOFF if version_accepted else CONFESSION})
     if current["day"] >= 3:
@@ -475,7 +489,7 @@ def serve(handler, *, post=False):
         transcript.extend(discussion)
     payload = {
         "result": result,
-        "messages": [{"role": "assistant", "content": GREETING}, *transcript],
+        "messages": transcript,
         "journalSteps": journal_steps,
         "journalUnlocked": journal_steps >= action_journal.REQUIRED_STEPS,
         "versionAccepted": version_accepted,

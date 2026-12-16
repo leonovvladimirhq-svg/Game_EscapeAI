@@ -132,7 +132,7 @@ def initialize():
             CREATE TABLE IF NOT EXISTS game_rounds (
                 preview INTEGER PRIMARY KEY, number INTEGER NOT NULL DEFAULT 1,
                 day INTEGER NOT NULL DEFAULT 1, day_started REAL NOT NULL DEFAULT 0,
-                day_ended REAL NOT NULL DEFAULT 0
+                day_ended REAL NOT NULL DEFAULT 0, day_revision INTEGER NOT NULL DEFAULT 0
             );
             INSERT OR IGNORE INTO game_rounds (preview) VALUES (0);
             CREATE TABLE IF NOT EXISTS trader_orders (
@@ -142,8 +142,11 @@ def initialize():
             );
         """)
         team_voting.initialize(db)
-        if "day_ended" not in {row["name"] for row in db.execute("PRAGMA table_info(game_rounds)")}:
+        round_columns = {row["name"] for row in db.execute("PRAGMA table_info(game_rounds)")}
+        if "day_ended" not in round_columns:
             db.execute("ALTER TABLE game_rounds ADD COLUMN day_ended REAL NOT NULL DEFAULT 0")
+        if "day_revision" not in round_columns:
+            db.execute("ALTER TABLE game_rounds ADD COLUMN day_revision INTEGER NOT NULL DEFAULT 0")
         # У команд старого прототипа сохраняются имена и награды первого прогона.
         columns = {row["name"] for row in db.execute("PRAGMA table_info(trader_teams)")}
         if {"round", "active", "version_accepted"} - columns:
@@ -188,8 +191,35 @@ def agent_channel_closed(game):
 def advance_day(db, game, now):
     db.execute("""
         UPDATE game_rounds SET day = day + 1, day_started = ?, day_ended = 0
-        WHERE preview = ? AND number = ? AND day = ? AND day_ended = ?
-    """, (now, game["preview"], game["number"], game["day"], game["day_ended"]))
+        WHERE preview = ? AND number = ? AND day = ? AND day_ended = ? AND day_revision = ?
+    """, (now, game["preview"], game["number"], game["day"], game["day_ended"], game["day_revision"]))
+
+
+def restart_at_day(db, game, day, now):
+    scope = game["preview"], game["number"]
+    tokens = "SELECT token FROM trader_teams WHERE preview = ? AND round = ?"
+    if day == 1:
+        db.execute("DELETE FROM team_ballots WHERE preview = ? AND round = ?", scope)
+        db.execute("DELETE FROM voting_rosters WHERE preview = ? AND round = ?", scope)
+        db.execute(f"""
+            UPDATE trader_orders SET status = 'open'
+            WHERE product = ? AND status = 'used' AND token IN ({tokens})
+        """, (team_voting.RETRY_PRODUCT, *scope))
+    if day <= 2:
+        db.execute(f"DELETE FROM journal_access_steps WHERE token IN ({tokens})", scope)
+        db.execute("UPDATE trader_teams SET version_accepted = 0 WHERE preview = ? AND round = ?", scope)
+    db.execute(f"UPDATE agent_turns SET archived = 1 WHERE day >= ? AND token IN ({tokens})", (day, *scope))
+    db.execute("DELETE FROM finale_ballots WHERE preview = ? AND round = ?", scope)
+    db.execute("DELETE FROM finale_tasks WHERE preview = ? AND round = ?", scope)
+    db.execute("DELETE FROM finale_elections WHERE preview = ? AND round = ?", scope)
+    db.execute("""
+        UPDATE trader_teams SET started = ?
+        WHERE preview = ? AND round = ? AND active = 1 AND nickname IS NOT NULL AND started = 0
+    """, (now, *scope))
+    db.execute("""
+        UPDATE game_rounds SET day = ?, day_started = ?, day_ended = 0, day_revision = day_revision + 1
+        WHERE preview = ? AND number = ?
+    """, (day, now, *scope))
 
 
 def auto_next_day(game):
@@ -220,7 +250,7 @@ def phase(db, team, game, now):
         if remaining > 0 and (day == 2 or not team["preview"]):
             return "night", remaining
         return "waiting", 0
-    start = team["started"] if day == 1 else game["day_started"]
+    start = max(team["started"], game["day_started"]) if day == 1 else game["day_started"]
     bonus = db.execute(
         "SELECT 1 FROM trader_orders WHERE token = ? AND product = 1 AND bonus_day = ?",
         (team["token"], day),
@@ -398,11 +428,23 @@ def host_view(db, game, action, data):
     result = "ok"
     if action != "host-state" and (type(data.get("round")) is not int or data["round"] != number):
         action, result = "host-state", "session_changed"
+    if action != "host-state" and "day_revision" in data and data["day_revision"] != game["day_revision"]:
+        action, result = "host-state", "day_changed"
     if action == "host-reset":
         db.execute("""
-            UPDATE game_rounds SET number = number + 1, day = 1, day_started = 0, day_ended = 0 WHERE preview = ?
+            UPDATE game_rounds SET number = number + 1, day = 1, day_started = 0, day_ended = 0, day_revision = 0
+            WHERE preview = ?
         """, (preview,))
         return host_view(db, game_round(db, preview), "host-state", {})
+    if action == "host-set-day":
+        target = data.get("target")
+        if type(target) is not int or target not in (1, 2, 3) or preview:
+            result = "day_not_ready"
+        elif type(data.get("day_revision")) is not int or data.get("day") != day:
+            result = "day_changed"
+        else:
+            restart_at_day(db, game, target, now)
+            game, result = game_round(db, preview), "day_started"
     if action in ("host-next", "host-break", "host-end-investigation"):
         if preview or day >= 3 or (action == "host-end-investigation" and day != 2):
             result = "day_not_ready"
@@ -492,7 +534,7 @@ def host_view(db, game, action, data):
             "journal_steps": action_journal.progress(db, token) if game["day"] >= 2 else 0,
         })
     return {
-        "result": result, "round": number, "day": game["day"],
+        "result": result, "round": number, "day": game["day"], "day_revision": game["day_revision"],
         "next_ready": not preview and game["day"] < 3,
         "can_start_break": not preview and game["day"] < 3 and not game["day_ended"],
         "break_until": game["day_ended"] + NIGHT if game["day_ended"] else None,
@@ -551,6 +593,7 @@ def view(db, team, game, result):
         "nickname": team["nickname"], "phase": current_phase, "remaining": remaining,
         "rewards": rewards, "purchased": [row["product"] for row in purchased], "balance": balance,
         "day": game["day"], "age_claimed": bool(winner),
+        "day_revision": game["day_revision"],
         "auto_next_day": auto_next_day(game),
         "agent_closed": game["day"] == 2 and agent_channel_closed(game),
         "journal_steps": action_journal.progress(db, team["token"]) if game["day"] >= 2 else 0,
@@ -576,7 +619,7 @@ def serve(handler, *, post=False):
     allowed = (
         ("start", "name", "guess", "discover", "buy", "use", "item", "chat", "rehearse-third", "rehearse-break",
          "host-approve", "host-award", "host-ram", "host-scenario", "host-break", "host-remove-team",
-         "host-next", "host-reset", "host-end-investigation")
+         "host-next", "host-set-day", "host-reset", "host-end-investigation")
         if post else ("state", "chat", "host-state")
     )
     if action not in allowed:

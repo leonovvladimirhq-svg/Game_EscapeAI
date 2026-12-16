@@ -144,6 +144,9 @@ def apply_action(db, game, vote, token, data):
     number = vote["ballot"] if vote else 1
     if type(data.get("round")) is not int or data["round"] != game["number"] or type(data.get("ballot")) is not int or data["ballot"] != number:
         return "changed", ""
+    revision = data.get("day_revision", 0)
+    if type(revision) is not int or revision != game["day_revision"]:
+        return "changed", ""
     if action == "vote":
         choice = data.get("choice")
         if not isinstance(choice, str) or choice not in OPTIONS or (vote and vote["status"] != "voting"):
@@ -179,7 +182,7 @@ def view(db, game, vote, token):
     roster = set(json.loads(vote["roster"])) if vote else active
     cast = submitted_ballots(db, game, number) if vote else {}
     state = {
-        "round": game["number"], "ballot": number, "status": status, "summary": SUMMARY,
+        "round": game["number"], "day_revision": game["day_revision"], "ballot": number, "status": status, "summary": SUMMARY,
         "positions": POSITIONS, "options": OPTIONS, "eligible": token in roster,
         "submitted": token in cast, "received": len(cast), "total": len(roster & (active | cast.keys())),
     }

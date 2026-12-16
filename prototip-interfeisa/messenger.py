@@ -66,7 +66,8 @@ def submit(handler):
         team = trader.select_team(db, trader.team_cookie(handler, preview)[2], game)
         if not team or not team["started"]:
             notice = "join"
-        elif form.get("round") != [str(game["number"])]:
+        elif (form.get("round") != [str(game["number"])]
+                or form.get("day_revision", ["0"]) != [str(game["day_revision"])]):
             notice = "round-changed"
         elif signal:
             trial = preview == game_access.AGENT_PREVIEW
@@ -80,6 +81,8 @@ def submit(handler):
                 notice = ""
             else:
                 notice = "unavailable"
+        elif game["day"] != 1:
+            notice = "unavailable"
         else:
             notice = team_voting.submit(
                 db, game, kind, team["token"], form.get("choice", []),
@@ -122,7 +125,7 @@ def results_html(state, kind):
     """
 
 
-def investigation(state, preview, round_number, started, test_teams):
+def investigation(state, preview, round_number, day_revision, started, test_teams):
     cards = []
     for number, post in team_voting.POSTS.items():
         avatar = f'<span class="avatar tone-{number % 4}" aria-hidden="true">{number:02}</span>'
@@ -142,6 +145,7 @@ def investigation(state, preview, round_number, started, test_teams):
             {status}
             <form action="{page_url('vote', preview)}" method="post" data-ballot>
               <input type="hidden" name="round" value="{round_number}">
+              <input type="hidden" name="day_revision" value="{day_revision}">
               <input type="hidden" name="attempt" value="1">
               <fieldset><legend class="sr-only">Пять постов для голосования</legend>{feed}</fieldset>
               <div class="vote-bar"><button type="submit">Отправить выбор команды</button> <span data-pick-count></span></div>
@@ -157,6 +161,7 @@ def investigation(state, preview, round_number, started, test_teams):
 
 def render(page, preview, query, post, photo, game, started):
     round_number = game["number"]
+    day_revision = game["day_revision"]
     trial = preview == game_access.AGENT_PREVIEW
     test_teams = team_voting.test_team_count(game)
     unlocked = started and (photo.passed or trial)
@@ -179,7 +184,7 @@ def render(page, preview, query, post, photo, game, started):
     notice = notices.get(query.get("notice", [""])[0])
     feedback = f'<p class="feedback" role="status">{notice}</p>' if notice else ""
     if page == "investigation":
-        content = investigation(post, preview, round_number, started, test_teams)
+        content = investigation(post, preview, round_number, day_revision, started, test_teams)
         if trial and started:
             content = (f'<p><a class="action" href="{page_url("channel", preview)}">'
                        f'Открыть сигнал для прогона</a></p>{content}')
@@ -196,7 +201,7 @@ def render(page, preview, query, post, photo, game, started):
     elif page == "gallery":
         status = round_status(photo, "итоги", page_url("gallery", preview), started)
         standings = results_html(photo, "photo") if photo.closed else ""
-        content = photo_gallery.render(query, preview, photo, round_number, status, standings, started)
+        content = photo_gallery.render(query, preview, photo, round_number, day_revision, status, standings, started)
     elif page == "teams":
         content = """
             <p class="team-chat-status" id="chat-status" role="status">Подключаемся к чату…</p>
@@ -223,6 +228,7 @@ def render(page, preview, query, post, photo, game, started):
                 content += f"""
                     <form action="{page_url("rehearse-next", preview)}" method="post">
                       <input type="hidden" name="round" value="{round_number}">
+                      <input type="hidden" name="day_revision" value="{day_revision}">
                       <button type="submit">Начать день 2</button>
                     </form>
                 """
@@ -231,6 +237,7 @@ def render(page, preview, query, post, photo, game, started):
                 <p>Поймали сигнал агента. Он пока молчит.</p>
                 <form action="{page_url("finish-day", preview)}" method="post">
                   <input type="hidden" name="round" value="{round_number}">
+                  <input type="hidden" name="day_revision" value="{day_revision}">
                   <button type="submit">ИИ найден · завершить день</button>
                 </form>
             """

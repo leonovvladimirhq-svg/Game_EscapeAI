@@ -154,7 +154,7 @@
   }
 
   function send(action) {
-    return request(action && {round: state.round, ballot: state.ballot, ...action});
+    return request(action && {round: state.round, day_revision: state.day_revision, ballot: state.ballot, ...action});
   }
 
   launcher.addEventListener("click", () => {

@@ -114,7 +114,7 @@
       const response = await exchange({
         method: "POST",
         headers: {"Content-Type": "application/json"},
-        body: JSON.stringify(payload),
+        body: JSON.stringify({...payload, day_revision: phase?.dayRevision ?? 0}),
       });
       applyConversation(response);
       if (response.result === "verified") window.dispatchEvent(new Event("gameai:version-verified"));

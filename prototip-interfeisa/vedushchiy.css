@@ -70,8 +70,15 @@
   margin: 16px 0 0;
   list-style: none;
 }
-.host-page .host-days li { padding: 12px; background: var(--base); }
-.host-days li[aria-current="step"] { border-color: var(--mint); box-shadow: inset 0 2px var(--mint); }
+.host-page .host-days li { padding: 0; border: 0; }
+.host-page .host-days button {
+  width: 100%;
+  height: 100%;
+  padding: 12px;
+  background: var(--base);
+  text-align: left;
+}
+.host-days button[aria-current="step"] { border-color: var(--mint); box-shadow: inset 0 2px var(--mint); }
 .host-days span { color: var(--muted); font: .8rem var(--mono); }
 .host-days [aria-current] span { color: var(--mint); }
 .host-page .host-days strong { margin: 4px 0 0; }
@@ -91,7 +98,7 @@
 .host-team-controls button { font-size: .9rem; }
 .host-console button.host-danger { background: #522b31; border-color: #aa646f; }
 .host-console button.host-remove { color: #ffbbb8; }
-#host-remove-dialog {
+.host-dialog {
   width: min(440px, calc(100% - 32px));
   padding: 22px;
   border: 1px solid var(--line);
@@ -99,8 +106,8 @@
   background: var(--panel);
   color: var(--text);
 }
-#host-remove-dialog::backdrop { background: #02090bd9; }
-#host-remove-dialog h2 { margin: 0; overflow-wrap: anywhere; }
-#host-remove-dialog p { color: var(--muted); }
+.host-dialog::backdrop { background: #02090bd9; }
+.host-dialog h2 { margin: 0; overflow-wrap: anywhere; }
+.host-dialog p { color: var(--muted); }
 @media (max-width: 740px) { .host-columns { grid-template-columns: 1fr; } }
 @media (max-width: 470px) { .host-days { grid-template-columns: 1fr; } }

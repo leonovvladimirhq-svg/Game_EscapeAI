@@ -35,7 +35,7 @@ def credits(item):
     return f'{escape(item["credit"])} · {license_name} · {source}'
 
 
-def render(query, preview, state, round_number, status, standings, started):
+def render(query, preview, state, round_number, day_revision, status, standings, started):
     suffix = f"?preview={preview}" if preview else ""
     gallery_url = f"/messenger/gallery{suffix}"
     evidence_url = f"/messenger/evidence{suffix}"
@@ -91,6 +91,7 @@ def render(query, preview, state, round_number, status, standings, started):
         {navigation}{status}{standings}
         <form action="/messenger/photo{suffix}" method="post" data-ballot>
           <input type="hidden" name="round" value="{round_number}">
+          <input type="hidden" name="day_revision" value="{day_revision}">
           <input type="hidden" name="attempt" value="{'2' if state.can_retry else '1'}">
           <fieldset><legend class="sr-only">Кадры для проверки</legend>{grid}</fieldset>
           <div class="vote-bar"><button type="submit">Отправить выбор команды</button> <span data-pick-count></span></div>

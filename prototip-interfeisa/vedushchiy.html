@@ -40,13 +40,12 @@
           <span id="host-phase"></span>
         </div>
         <ol class="host-days" aria-label="Игровые дни">
-          <li><span>День 1</span><strong>Поиск ИИ</strong></li>
-          <li><span>День 2</span><strong>Разговор с агентом</strong></li>
-          <li><span>День 3</span><strong>Голосование</strong></li>
+          <li><button type="button" data-day="1"><span>День 1</span><strong>Поиск ИИ</strong></button></li>
+          <li><button type="button" data-day="2"><span>День 2</span><strong>Разговор с агентом</strong></button></li>
+          <li><button type="button" data-day="3"><span>День 3</span><strong>Голосование</strong></button></li>
         </ol>
         <div class="host-actions host-day-actions">
           <button type="button" id="host-break">Начать общий перерыв</button>
-          <button type="button" id="host-next" class="host-primary"></button>
         </div>
       </section>
       <div class="host-columns">
@@ -70,7 +69,17 @@
       </div>
     </div>
   </main>
-  <dialog id="host-remove-dialog" aria-labelledby="host-remove-title" aria-describedby="host-remove-description">
+  <dialog class="host-dialog" id="host-day-dialog" aria-labelledby="host-day-title" aria-describedby="host-day-description">
+    <form method="dialog">
+      <h2 id="host-day-title"></h2>
+      <p id="host-day-description">Сюжетный прогресс выбранного и последующих дней будет сброшен. Команды сохранят свои названия, ОЗУ и покупки.</p>
+      <div class="host-actions">
+        <button type="submit" value="cancel" autofocus>Отмена</button>
+        <button type="submit" value="start" class="host-primary">Да, начать день</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog class="host-dialog" id="host-remove-dialog" aria-labelledby="host-remove-title" aria-describedby="host-remove-description">
     <form method="dialog">
       <h2 id="host-remove-title"></h2>
       <p id="host-remove-description">Доступ команды к текущей игре будет закрыт. Участники вернутся на приветствие.</p>

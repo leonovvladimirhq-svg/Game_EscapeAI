@@ -324,6 +324,13 @@ function updateTrader(state) {
   if (returningToWelcome) return;
   const previous = team;
   team = state.team;
+  if (previous && team && previous.day_revision !== team.day_revision) {
+    returningToWelcome = true;
+    clearInterval(pollTimer);
+    clearInterval(clockTimer);
+    location.reload();
+    return;
+  }
   teamName.readOnly = Boolean(team?.nickname);
   introTeamMenu.hidden = !teamName.readOnly;
   introBrandMark.hidden = teamName.readOnly;
@@ -631,7 +638,8 @@ function syncAgentWindow() {
   if (agentPhaseKey && team.day === 3 && !agentPhaseKey.startsWith("3:")) restore(agentWindow);
   agentPhaseKey = phaseKey;
   window.dispatchEvent(new CustomEvent("gameai:agent-phase", {
-    detail: {day: team.day, closed: team.agent_closed, next: team.rehearse_third, rehearseBreak: team.rehearse_break,
+    detail: {day: team.day, dayRevision: team.day_revision, closed: team.agent_closed,
+      next: team.rehearse_third, rehearseBreak: team.rehearse_break,
       journalSteps: team.journal_steps, versionAccepted: team.version_accepted},
   }));
 }

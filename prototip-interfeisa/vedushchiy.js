@@ -7,7 +7,8 @@ const panel = byId("host-panel");
 const status = byId("host-status");
 const reset = byId("host-reset");
 const removeDialog = byId("host-remove-dialog");
-const nextDay = byId("host-next");
+const dayDialog = byId("host-day-dialog");
+const dayButtons = [...document.querySelectorAll(".host-days button[data-day]")];
 const startBreak = byId("host-break");
 const requests = byId("host-requests");
 const teams = byId("host-teams");
@@ -17,6 +18,7 @@ let signature = "";
 let activeRequest;
 let connectionLost = false;
 let removal;
+let dayChange;
 
 function show(message, error = false) {
   status.textContent = message;
@@ -31,6 +33,8 @@ function authenticated(visible) {
 }
 
 function logout() {
+  dayChange = undefined;
+  if (dayDialog.open) dayDialog.close();
   removal = undefined;
   if (removeDialog.open) removeDialog.close();
   activeRequest?.controller.abort();
@@ -132,12 +136,10 @@ function render(updated) {
   state = updated;
   const scenario = state.day === 2 && !state.break_until;
   byId("host-session").textContent = `Основная сессия №${state.round}`;
-  nextDay.hidden = !state.next_ready;
-  nextDay.textContent = `Начать день ${state.day + 1} сейчас`;
   startBreak.hidden = !state.can_start_break;
-  for (const [index, day] of [...document.querySelectorAll(".host-days li")].entries()) {
-    if (index + 1 === state.day) day.setAttribute("aria-current", "step");
-    else day.removeAttribute("aria-current");
+  for (const button of dayButtons) {
+    if (Number(button.dataset.day) === state.day) button.setAttribute("aria-current", "step");
+    else button.removeAttribute("aria-current");
   }
   updatePhase();
   byId("host-team-count").textContent = state.teams.length;
@@ -185,7 +187,7 @@ async function request(action, data) {
     if (data) {
       options.method = "POST";
       options.headers["Content-Type"] = "application/json";
-      options.body = JSON.stringify({round: state.round, ...data});
+      options.body = JSON.stringify({round: state.round, day_revision: state.day_revision, ...data});
     }
     const response = await fetch(`/api/trader/${action}`, options);
     if (!stillCurrent()) return;
@@ -257,10 +259,21 @@ startBreak.addEventListener("click", () => {
   const {day} = state;
   if (confirm(`Завершить день ${day} для всех команд и начать общий перерыв?`)) request("host-break", {day});
 });
-nextDay.addEventListener("click", () => {
-  if (!state) return;
-  const {day} = state;
-  if (confirm(`Начать день ${day + 1} сейчас для всех команд?`)) request("host-next", {day});
+for (const button of dayButtons) {
+  button.addEventListener("click", () => {
+    if (!state || activeRequest?.mutation) return;
+    const target = Number(button.dataset.day);
+    const {round, day, day_revision} = state;
+    dayChange = {round, day, day_revision, target};
+    byId("host-day-title").textContent = `Начать день ${target} для всех команд?`;
+    dayDialog.returnValue = "";
+    dayDialog.showModal();
+  });
+}
+dayDialog.addEventListener("close", () => {
+  const target = dayChange;
+  dayChange = undefined;
+  if (target && dayDialog.returnValue === "start") request("host-set-day", target);
 });
 setInterval(() => request("host-state"), 2000);
 setInterval(updatePhase, 1000);
