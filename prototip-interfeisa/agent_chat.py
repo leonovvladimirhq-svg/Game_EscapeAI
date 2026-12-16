@@ -371,7 +371,7 @@ def complete_turn(turn, team, game, question, steps, history, *, verdict):
         elif verdict and met:
             db.execute("UPDATE trader_teams SET version_accepted = 1 WHERE token = ?", (team["token"],))
             result = "verified"
-        elif locked and met:
+        elif locked and met and action_journal.progress(db, team["token"]) == steps:
             # A replay cannot advance a second step.
             normalized = " ".join(re.findall(r"\w+", question.casefold().replace("ё", "е")))
             advanced = action_journal.record_step(db, team["token"], steps + 1, normalized)

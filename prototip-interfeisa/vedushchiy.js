@@ -1,130 +1,260 @@
 "use strict";
 
-const login = document.querySelector("#host-login");
-const input = document.querySelector("#host-code");
-const panel = document.querySelector("#host-panel");
-const status = document.querySelector("#host-status");
-const mode = document.querySelector("#host-mode");
-const reset = document.querySelector("#host-reset");
-const investigation = document.querySelector("#host-investigation");
-const investigationProgress = document.querySelector("#host-investigation-progress");
-const endInvestigation = document.querySelector("#host-end-investigation");
-const requests = document.querySelector("#host-requests");
-const teams = document.querySelector("#host-teams");
+const byId = (id) => document.getElementById(id);
+const login = byId("host-login");
+const input = byId("host-code");
+const panel = byId("host-panel");
+const status = byId("host-status");
+const mode = byId("host-mode");
+const reset = byId("host-reset");
+const nextDay = byId("host-next");
+const startBreak = byId("host-break");
+const requests = byId("host-requests");
+const teams = byId("host-teams");
 let code = "";
 let state;
 let signature = "";
-let busy = false;
+let activeRequest;
+let connectionLost = false;
 
-function show(message) {
+function show(message, error = false) {
   status.textContent = message;
   status.hidden = !message;
+  status.toggleAttribute("data-error", error);
 }
 
-function button(text, action, data, disabled = false) {
-  const control = document.createElement("button");
-  control.type = "button";
-  control.textContent = text;
-  control.disabled = disabled;
-  control.addEventListener("click", () => request(action, data));
-  return control;
+function authenticated(visible) {
+  login.hidden = visible;
+  panel.hidden = !visible;
+  for (const id of ["host-toolbar", "host-session", "host-reset"]) byId(id).hidden = !visible;
 }
 
-function entry(label, ...controls) {
+function logout() {
+  activeRequest?.controller.abort();
+  activeRequest = undefined;
+  code = "";
+  state = undefined;
+  signature = "";
+  connectionLost = false;
+  authenticated(false);
+  teams.replaceChildren();
+  requests.replaceChildren();
+  document.title = "Панель ведущего — Побег ИИ";
+  input.focus();
+}
+
+function element(tag, label, className = "") {
+  const node = document.createElement(tag);
+  node.textContent = label;
+  node.className = className;
+  return node;
+}
+
+function control(label, action, data, {disabled = false, hint = "", confirmText = ""} = {}) {
+  const button = element("button", label);
+  button.type = "button";
+  button.disabled = disabled;
+  if (hint) button.setAttribute("aria-label", hint);
+  button.dataset.control = JSON.stringify([action, data]);
+  button.addEventListener("click", () => {
+    if (!confirmText || confirm(confirmText)) request(action, data);
+  });
+  return button;
+}
+
+function teamEntry(team, scenario) {
   const item = document.createElement("li");
-  const title = document.createElement("strong");
-  title.textContent = label;
-  const actions = document.createElement("div");
-  actions.className = "host-actions";
-  actions.append(...controls);
-  item.append(title, actions);
+  const heading = element("div", "", "host-team-head");
+  heading.append(element("strong", team.nickname), element("span", `${team.balance} ОЗУ`, "host-balance"));
+  const phase = {
+    setup: "Читает вступление", day: "В игре", night: "В магазине и на перерыве",
+    waiting: "Ожидает продолжения",
+  }[team.phase];
+  const details = [phase];
+  if (scenario) {
+    if (team.version_accepted) details.push("Версия зачтена");
+    if (team.journal_steps) details.push(team.journal_steps >= 3 ? "Выборка открыта" : "Журнал открыт");
+  }
+  if (team.inventory.length) details.push(team.inventory.join(", "));
+  item.append(heading, element("p", details.join(" · "), "host-team-details"));
+  if (team.phase === "setup") return item;
+
+  const data = {team: team.team};
+  const wallet = element("div", "", "host-actions host-team-controls");
+  wallet.append(
+    control("+1 ОЗУ", "host-ram", {...data, delta: 1}, {hint: `Добавить 1 ОЗУ команде «${team.nickname}»`}),
+    control("−1 ОЗУ", "host-ram", {...data, delta: -1}, {
+      disabled: team.balance <= 0, hint: `Списать 1 ОЗУ у команды «${team.nickname}»`,
+    }),
+    control(team.rewards.includes("post") ? "Пост зачтён" : "+1 за пост",
+      "host-award", {...data, source: "post"}, {disabled: team.rewards.includes("post")}),
+    control(team.rewards.includes("photo") ? "Фото зачтено" : "+1 за фото",
+      "host-award", {...data, source: "photo"}, {disabled: team.rewards.includes("photo")}),
+  );
+  item.append(wallet);
+  if (scenario) {
+    const materials = element("div", "", "host-actions host-team-controls");
+    materials.append(
+      control("Открыть журнал", "host-scenario", {...data, material: "journal"}, {disabled: team.journal_steps >= 1}),
+      control("Выдать выборку", "host-scenario", {...data, material: "episode"}, {disabled: team.journal_steps >= 3}),
+      control("Зачесть версию", "host-scenario", {...data, material: "version"}, {
+        disabled: team.version_accepted, confirmText: `Зачесть версию команды «${team.nickname}»? Агент сразу расскажет ей о мотиве побега.`,
+      }),
+    );
+    item.append(materials);
+  }
   return item;
+}
+
+function updatePhase() {
+  if (!state || mode.value === "preview") return;
+  const remaining = Math.max(0, Math.ceil((state.break_until ?? 0) - Date.now() / 1000));
+  const time = `${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, "0")}`;
+  byId("host-phase").textContent = state.break_until ? `Перерыв · ${time}` : `День ${state.day} из 3`;
 }
 
 function render(updated) {
   state = updated;
-  document.querySelector("#host-session").textContent = `Сессия ${state.round} · день ${state.day}`;
-  reset.textContent = mode.value === "preview" ? "Сбросить прогон" : "Сбросить игру";
-  investigation.hidden = mode.value === "preview" || state.day !== 2;
-  endInvestigation.hidden = !state.can_end_investigation;
-  const progress = `Объяснение принято у ${state.teams.filter((team) => team.version_accepted).length} из ${state.teams.length} команд.`;
-  if (investigationProgress.textContent !== progress) investigationProgress.textContent = progress;
-  document.querySelector("#requests-empty").hidden = Boolean(state.pending.length);
-  document.title = state.pending.length ? `(${state.pending.length}) Ведущий — Побег ИИ` : "Ведущий — Побег ИИ";
-  const nextSignature = JSON.stringify([mode.value, state.round, state.pending, state.teams]);
+  const preview = mode.value === "preview";
+  const scenario = !preview && state.day === 2 && !state.break_until;
+  byId("host-session").textContent = `${preview ? "Прогон" : "Сессия"} №${state.round}`;
+  byId("host-days").hidden = preview;
+  reset.textContent = preview ? "Сбросить прогон" : "Сбросить игру";
+  nextDay.hidden = !state.next_ready;
+  nextDay.textContent = `Начать день ${state.day + 1} сейчас`;
+  startBreak.hidden = !state.can_start_break;
+  for (const [index, day] of [...document.querySelectorAll(".host-days li")].entries()) {
+    if (index + 1 === state.day) day.setAttribute("aria-current", "step");
+    else day.removeAttribute("aria-current");
+  }
+  updatePhase();
+  byId("host-team-count").textContent = state.teams.length;
+  byId("host-request-count").textContent = state.pending.length;
+  byId("teams-empty").hidden = Boolean(state.teams.length);
+  byId("requests-empty").hidden = Boolean(state.pending.length);
+  const progress = byId("host-progress");
+  progress.hidden = preview || state.day < 2;
+  const playing = state.teams.filter((team) => team.phase !== "setup");
+  progress.textContent = `Версии зачтены у ${playing.filter((team) => team.version_accepted).length} из ${playing.length} команд.`;
+  document.title = state.pending.length ? `(${state.pending.length}) Панель ведущего — Побег ИИ` : "Панель ведущего — Побег ИИ";
+
+  const nextSignature = JSON.stringify([mode.value, state.round, scenario, state.pending, state.teams]);
   if (nextSignature === signature) return;
   signature = nextSignature;
-  requests.replaceChildren(...state.pending.map((item) => entry(
-    `«${item.nickname}» · ${item.title}`,
-    button("Открыть команде", "host-approve", {team: item.team, product: item.product}),
-  )));
-  teams.replaceChildren(...state.teams.map((team) => entry(`«${team.nickname}»`,
-    button(team.rewards.includes("post") ? "Пост засчитан" : "+1 за пост",
-      "host-award", {team: team.team, source: "post"}, team.rewards.includes("post")),
-    button(team.rewards.includes("photo") ? "Фото-улика засчитана" : "+1 за фото-улику",
-      "host-award", {team: team.team, source: "photo"}, team.rewards.includes("photo")),
-  )));
+  const focused = document.activeElement?.dataset.control;
+  requests.replaceChildren(...state.pending.map((item) => {
+    const entry = document.createElement("li");
+    entry.append(element("strong", item.title), element("p", item.nickname, "host-team-details"),
+      control("Открыть команде", "host-approve", {team: item.team, product: item.product}));
+    return entry;
+  }));
+  teams.replaceChildren(...state.teams.map((team) => teamEntry(team, scenario)));
+  if (focused) {
+    [...panel.querySelectorAll("button[data-control]:enabled")]
+      .find((button) => button.dataset.control === focused)?.focus({preventScroll: true});
+  }
 }
 
 async function request(action, data) {
-  if (!code || busy || (data && !state)) return;
-  busy = true;
+  if (!code || (data && !state)) return;
+  if (activeRequest) {
+    if (!data || activeRequest.mutation) return;
+    activeRequest.controller.abort();
+  }
+  const activeCode = code;
   const activeMode = mode.value;
+  const controller = new AbortController();
+  const current = {controller, mutation: Boolean(data)};
+  const stillCurrent = () => activeRequest === current && code === activeCode && mode.value === activeMode;
+  const timeout = setTimeout(() => controller.abort(), 8000);
+  activeRequest = current;
   try {
-    const options = {headers: {Authorization: `Bearer ${code}`}};
+    const options = {headers: {Authorization: `Bearer ${activeCode}`}, cache: "no-store",
+      signal: controller.signal};
     if (data) {
       options.method = "POST";
       options.headers["Content-Type"] = "application/json";
       options.body = JSON.stringify({...data, round: state.round});
     }
     const response = await fetch(`/api/trader/${action}${activeMode === "preview" ? "?preview=1" : ""}`, options);
+    if (!stillCurrent()) return;
     if (response.status === 403) {
-      code = "";
-      login.hidden = false;
-      panel.hidden = true;
-      show("Код не подошёл.");
+      logout();
+      show("Код не подошёл.", true);
       return;
     }
     if (!response.ok) throw new Error();
     const updated = await response.json();
-    if (mode.value !== activeMode) return;
+    if (!stillCurrent()) return;
     render(updated);
-    login.hidden = true;
-    panel.hidden = false;
+    authenticated(true);
+    if (connectionLost) show("");
+    connectionLost = false;
     if (!data) return;
-    show({
+    const messages = {
+      ok: "Началась новая сессия.",
       opened: "Предмет открыт этой команде.",
       rewarded: "Команда получила планку ОЗУ.",
       already_rewarded: "Эта награда уже выдана.",
+      ram_updated: data.delta > 0 ? "Команда получила планку ОЗУ." : "У команды списана планка ОЗУ.",
+      insufficient: "У команды закончились планки ОЗУ.",
       session_changed: "Сессия уже сменилась. Проверьте текущий список.",
-      unavailable: "Запрос уже обработан или команда вышла из сессии.",
+      day_changed: "Игровой день уже сменился. Проверьте текущий этап.",
+      unavailable: "Действие больше недоступно для этой команды.",
+      material_opened: "Материал открыт команде.",
+      version_accepted: "Версия зачтена. Агент раскрыл команде мотив побега.",
       break_started: "Начался десятиминутный перерыв.",
-      day_not_ready: "Действие уже выполнено или сейчас недоступно.",
-    }[updated.result] ?? "Готово.");
+      day_started: `Начался день ${updated.day}.`,
+      day_not_ready: "Действие сейчас недоступно.",
+    };
+    show(messages[updated.result] ?? "Состояние обновлено.");
   } catch {
-    show("Связь с сервером прервалась. Попробуйте ещё раз.");
+    if (!stillCurrent()) return;
+    connectionLost = !data;
+    show(data ? "Связь прервалась. Проверьте состояние перед повтором действия." : "Не удалось связаться с игрой.", true);
   } finally {
-    busy = false;
-    if (mode.value !== activeMode) request("host-state");
+    clearTimeout(timeout);
+    if (activeRequest === current) {
+      activeRequest = undefined;
+      if (code && (code !== activeCode || mode.value !== activeMode)) request("host-state");
+    }
   }
 }
 
 login.addEventListener("submit", (event) => {
   event.preventDefault();
+  if (activeRequest) return;
   code = input.value.trim();
   input.value = "";
   show("");
   request("host-state");
 });
+byId("host-logout").addEventListener("click", () => {
+  logout();
+  show("");
+});
 mode.addEventListener("change", () => {
+  if (activeRequest && !activeRequest.mutation) {
+    activeRequest.controller.abort();
+    activeRequest = undefined;
+  }
   state = undefined;
-  requests.replaceChildren();
-  teams.replaceChildren();
+  panel.hidden = reset.hidden = byId("host-session").hidden = true;
   show("");
   request("host-state");
 });
 reset.addEventListener("click", () => {
-  if (confirm("Начать новую сессию? Прогресс текущей сессии станет недоступен.")) request("host-reset", {});
+  if (state && confirm("Начать новую сессию? Прогресс текущей сессии станет недоступен.")) request("host-reset", {});
 });
-endInvestigation.addEventListener("click", () => request("host-end-investigation", {}));
+startBreak.addEventListener("click", () => {
+  if (!state) return;
+  const {day} = state;
+  if (confirm(`Завершить день ${day} для всех команд и начать общий перерыв?`)) request("host-break", {day});
+});
+nextDay.addEventListener("click", () => {
+  if (!state) return;
+  const {day} = state;
+  if (confirm(`Начать день ${day + 1} сейчас для всех команд?`)) request("host-next", {day});
+});
 setInterval(() => request("host-state"), 2000);
+setInterval(updatePhase, 1000);

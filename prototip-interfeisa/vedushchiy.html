@@ -5,43 +5,77 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="/desktop.css">
+  <link rel="stylesheet" href="/vedushchiy.css">
   <script src="/vedushchiy.js" defer></script>
-  <title>Ведущий — Побег ИИ</title>
+  <title>Панель ведущего — Побег ИИ</title>
 </head>
-<body>
-  <main class="host-page">
-    <h1>Панель ведущего</h1>
-    <form id="host-login">
-      <label for="host-code">Код ведущего</label>
-      <input id="host-code" type="password" autocomplete="current-password" required>
-      <button type="submit">Войти</button>
-    </form>
-    <p id="host-status" role="status" hidden></p>
-    <div id="host-panel" hidden>
-      <div class="host-actions">
-        <label for="host-mode">Режим</label>
+<body class="host-console">
+  <header class="host-topbar">
+    <a class="brand" href="/" aria-label="На главную игры «Побег ИИ»">
+      <span class="brand-mark" aria-hidden="true"><i></i></span>
+      <span>Побег <b>ИИ</b></span>
+    </a>
+    <div id="host-toolbar" class="host-actions" hidden>
+      <label class="host-mode">Сессия
         <select id="host-mode">
-          <option value="game">Игра</option>
+          <option value="game">Основная игра</option>
           <option value="preview">Проверка магазина</option>
         </select>
-        <button type="button" id="host-reset" class="host-danger">Сбросить игру</button>
+      </label>
+      <button type="button" id="host-logout">Выйти</button>
+    </div>
+  </header>
+  <main class="host-page">
+    <div class="host-heading">
+      <div>
+        <h1>Панель ведущего</h1>
+        <p id="host-session" hidden></p>
       </div>
-      <p id="host-session"></p>
-      <section id="host-investigation" aria-labelledby="investigation-title" hidden>
-        <h2 id="investigation-title">Итоги расследования</h2>
-        <p id="host-investigation-progress" role="status"></p>
-        <button type="button" id="host-end-investigation">Начать общий перерыв</button>
+      <button type="button" id="host-reset" class="host-danger" hidden>Сбросить игру</button>
+    </div>
+    <p id="host-status" role="status" hidden></p>
+    <form id="host-login" class="host-card">
+      <label for="host-code">Код ведущего</label>
+      <div class="host-actions">
+        <input id="host-code" type="password" autocomplete="current-password" required>
+        <button type="submit" class="host-primary">Войти</button>
+      </div>
+    </form>
+    <div id="host-panel" hidden>
+      <section id="host-days" class="host-card" aria-labelledby="days-title">
+        <div class="host-section-head">
+          <h2 id="days-title">Ход расследования</h2>
+          <span id="host-phase"></span>
+        </div>
+        <ol class="host-days" aria-label="Игровые дни">
+          <li><span>День 1</span><strong>Поиск ИИ</strong></li>
+          <li><span>День 2</span><strong>Разговор с агентом</strong></li>
+          <li><span>День 3</span><strong>Голосование</strong></li>
+        </ol>
+        <div class="host-actions host-day-actions">
+          <button type="button" id="host-break">Начать общий перерыв</button>
+          <button type="button" id="host-next" class="host-primary"></button>
+        </div>
       </section>
-      <section aria-labelledby="requests-title">
-        <h2 id="requests-title">Запросы на использование</h2>
-        <p id="requests-empty">Запросов пока нет.</p>
-        <ul id="host-requests" aria-live="polite"></ul>
-      </section>
-      <section aria-labelledby="teams-title">
-        <h2 id="teams-title">Планки за проверенные улики</h2>
-        <p>Выдайте по одной планке после проверки поста и фото-улики каждой команды.</p>
-        <ul id="host-teams"></ul>
-      </section>
+      <div class="host-columns">
+        <section class="host-card" aria-labelledby="teams-title">
+          <div class="host-section-head">
+            <h2 id="teams-title">Команды</h2>
+            <span id="host-team-count"></span>
+          </div>
+          <p id="teams-empty" class="host-muted">Команды появятся после выбора названия в игре.</p>
+          <p id="host-progress" class="host-muted" hidden></p>
+          <ul id="host-teams"></ul>
+        </section>
+        <section class="host-card" aria-labelledby="requests-title">
+          <div class="host-section-head">
+            <h2 id="requests-title">Запросы магазина</h2>
+            <span id="host-request-count"></span>
+          </div>
+          <p id="requests-empty" class="host-muted">Запросов пока нет.</p>
+          <ul id="host-requests"></ul>
+        </section>
+      </div>
     </div>
   </main>
 </body>

@@ -121,6 +121,9 @@ def initialize():
                 id INTEGER PRIMARY KEY, token TEXT NOT NULL, source TEXT NOT NULL,
                 UNIQUE(token, source)
             );
+            CREATE TABLE IF NOT EXISTS host_ram_changes (
+                token TEXT PRIMARY KEY, balance_delta INTEGER NOT NULL
+            );
             CREATE TABLE IF NOT EXISTS team_messages (
                 id INTEGER PRIMARY KEY,
                 token TEXT NOT NULL,
@@ -239,7 +242,10 @@ def wallet(db, token):
     purchases = list(db.execute(
         "SELECT product, price, status, bonus_day FROM trader_orders WHERE token = ? ORDER BY product", (token,)
     ))
-    return rewards, purchases, len(rewards) - sum(
+    adjustment = db.execute(
+        "SELECT balance_delta FROM host_ram_changes WHERE token = ?", (token,)
+    ).fetchone()
+    return rewards, purchases, len(rewards) + (adjustment[0] if adjustment else 0) - sum(
         row["price"] for row in purchases
     )
 
@@ -379,43 +385,46 @@ def leave_team(handler, preview):
 
 
 def host_view(db, game, action, data):
+    import action_journal
+
     preview, number, day = game["preview"], game["number"], game["day"]
-    teams = db.execute("""
-        SELECT rowid AS id, * FROM trader_teams
-        WHERE preview = ? AND round = ? AND started > 0 AND active = 1
-        ORDER BY nickname, token
-    """, (preview, number)).fetchall()
     now = time.time()
-    next_ready = not preview and day < 3 and bool(game["day_ended"]) and bool(teams) and all(
-        phase(db, team, game, now)[0] == "waiting" for team in teams
-    )
     result = "ok"
-    if action != "host-state" and data.get("round") != number:
+    if action != "host-state" and (type(data.get("round")) is not int or data["round"] != number):
         action, result = "host-state", "session_changed"
     if action == "host-reset":
         db.execute("""
             UPDATE game_rounds SET number = number + 1, day = 1, day_started = 0, day_ended = 0 WHERE preview = ?
         """, (preview,))
         return host_view(db, game_round(db, preview), "host-state", {})
-    if action == "host-next":
-        if not next_ready:
+    if action in ("host-next", "host-break", "host-end-investigation"):
+        if preview or day >= 3 or (action == "host-end-investigation" and day != 2):
             result = "day_not_ready"
-        else:
+        elif action != "host-end-investigation" and (type(data.get("day")) is not int or data["day"] != day):
+            result = "day_changed"
+        elif action == "host-next":
             advance_day(db, game, now)
-            return host_view(db, game_round(db, preview), "host-state", {})
-    if action == "host-end-investigation":
-        if preview or day != 2 or not end_second_day(db, game, now):
+            game, result = game_round(db, preview), "day_started"
+        elif game["day_ended"]:
             result = "day_not_ready"
         else:
+            if day == 1:
+                end_first_day(db, game, now)
+            else:
+                end_second_day(db, game, now)
             game, result = game_round(db, preview), "break_started"
-    if action in ("host-approve", "host-award"):
-        team = next((team for team in teams if team["id"] == data.get("team")), None)
-        if team is None:
+    if action in ("host-approve", "host-award", "host-ram", "host-scenario"):
+        team_id = data.get("team")
+        team = db.execute("""
+            SELECT * FROM trader_teams
+            WHERE rowid = ? AND preview = ? AND round = ? AND active = 1 AND started > 0
+        """, (team_id, preview, number)).fetchone() if type(team_id) is int else None
+        if team is None or not team["started"]:
             result = "unavailable"
         elif action == "host-award":
             source = data.get("source")
             result = award(db, team["token"], source) if source in ("post", "photo") else "unavailable"
-        else:
+        elif action == "host-approve":
             product = data.get("product")
             if type(product) is not int or product not in (2, 3, 4):
                 result = "unavailable"
@@ -425,17 +434,60 @@ def host_view(db, game, action, data):
                     WHERE token = ? AND product = ? AND status = 'pending'
                 """, (team["token"], product))
                 result = "opened" if updated.rowcount else "unavailable"
+        elif action == "host-ram":
+            delta = data.get("delta")
+            if type(delta) is not int or delta not in (-1, 1):
+                result = "unavailable"
+            elif delta < 0 and wallet(db, team["token"])[2] < 1:
+                result = "insufficient"
+            else:
+                db.execute("""
+                    INSERT INTO host_ram_changes (token, balance_delta) VALUES (?, ?)
+                    ON CONFLICT(token) DO UPDATE SET balance_delta = balance_delta + excluded.balance_delta
+                """, (team["token"], delta))
+                result = "ram_updated"
+        else:
+            material = data.get("material")
+            if preview or day != 2 or game["day_ended"]:
+                result = "day_not_ready"
+            elif material in ("journal", "episode"):
+                target = action_journal.FULL_STEP if material == "journal" else action_journal.REQUIRED_STEPS
+                for step in range(action_journal.progress(db, team["token"]) + 1, target + 1):
+                    action_journal.record_step(db, team["token"], step, f"host:{step}")
+                result = "material_opened"
+            elif material == "version":
+                db.execute("UPDATE trader_teams SET version_accepted = 1 WHERE token = ?", (team["token"],))
+                result = "version_accepted"
+            else:
+                result = "unavailable"
     pending = db.execute("""
         SELECT t.rowid AS team, t.nickname, o.product FROM trader_orders AS o
         JOIN trader_teams AS t ON t.token = o.token
         WHERE t.preview = ? AND t.round = ? AND t.active = 1 AND o.status = 'pending' ORDER BY o.rowid
     """, (preview, number))
+    team_states = []
+    teams = db.execute("""
+        SELECT rowid AS id, * FROM trader_teams
+        WHERE preview = ? AND round = ? AND nickname IS NOT NULL AND active = 1
+        ORDER BY nickname, id
+    """, (preview, number))
+    for team in teams:
+        token = team["token"]
+        rewards, purchases, balance = wallet(db, token)
+        team_states.append({
+            "team": team["id"], "nickname": team["nickname"], "phase": phase(db, team, game, now)[0],
+            "version_accepted": bool(team["version_accepted"]), "rewards": rewards, "balance": balance,
+            "inventory": [PRODUCTS[row["product"]][0] for row in purchases],
+            "journal_steps": action_journal.progress(db, token) if game["day"] >= 2 else 0,
+        })
     return {
-        "result": result, "round": number, "day": day, "next_ready": next_ready,
-        "can_end_investigation": not preview and day == 2 and not game["day_ended"],
+        "result": result, "round": number, "day": game["day"],
+        "next_ready": not preview and game["day"] < 3,
+        "can_start_break": not preview and game["day"] < 3 and not game["day_ended"],
+        "break_until": game["day_ended"] + NIGHT if game["day_ended"] else None,
+        "can_end_investigation": not preview and game["day"] == 2 and not game["day_ended"],
         "pending": [{**dict(row), "title": PRODUCTS[row["product"]][0]} for row in pending],
-        "teams": [{"team": team["id"], "nickname": team["nickname"], "version_accepted": bool(team["version_accepted"]),
-                   "rewards": wallet(db, team["token"])[0]} for team in teams],
+        "teams": team_states,
     }
 
 
@@ -467,6 +519,8 @@ def chat_view(db, team, post, data):
 
 
 def view(db, team, game, result):
+    import action_journal
+
     state = {"result": result, "round": game["number"], "team": None, "events": []}
     if team is None:
         return state
@@ -488,6 +542,8 @@ def view(db, team, game, result):
         "day": game["day"], "age_claimed": bool(winner),
         "auto_next_day": auto_next_day(game),
         "agent_closed": game["day"] == 2 and agent_channel_closed(game),
+        "journal_steps": action_journal.progress(db, team["token"]) if game["day"] >= 2 else 0,
+        "version_accepted": bool(team["version_accepted"]),
         "rehearse_third": game["preview"] == game_access.AGENT_PREVIEW and game["day"] == 2
         and bool(game["day_ended"]) and current_phase == "waiting",
         "rehearse_break": game["preview"] == game_access.AGENT_PREVIEW and game["day"] == 2
@@ -508,7 +564,8 @@ def serve(handler, *, post=False):
     action = request.path[len(BASE) + 1:]
     allowed = (
         ("start", "name", "guess", "discover", "buy", "use", "item", "chat", "rehearse-third", "rehearse-break",
-         "host-approve", "host-award", "host-next", "host-reset", "host-end-investigation")
+         "host-approve", "host-award", "host-ram", "host-scenario", "host-break",
+         "host-next", "host-reset", "host-end-investigation")
         if post else ("state", "chat", "host-state")
     )
     if action not in allowed:

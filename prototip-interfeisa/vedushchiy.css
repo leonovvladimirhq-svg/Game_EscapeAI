@@ -1,0 +1,94 @@
+.host-console {
+  min-height: 100dvh;
+  background:
+    linear-gradient(90deg, #72dcc609 1px, transparent 1px) 0 0 / 40px 40px,
+    linear-gradient(#72dcc609 1px, transparent 1px) 0 0 / 40px 40px,
+    radial-gradient(ellipse at 70% 0%, #163941, transparent 64%), var(--base);
+}
+.host-topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 66px;
+  padding: 10px clamp(16px, 5vw, 64px);
+  border-bottom: 1px solid var(--line);
+  background: #0c1a20;
+}
+.host-topbar a { color: inherit; text-decoration: none; }
+.host-console .host-page { max-width: 1200px; padding: 30px clamp(16px, 4vw, 48px) 48px; }
+.host-heading, .host-section-head, .host-team-head, .host-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+}
+.host-heading, .host-section-head, .host-team-head { justify-content: space-between; }
+.host-heading { margin-bottom: 22px; }
+.host-heading h1 { margin: 0; font-size: clamp(1.9rem, 5vw, 3rem); line-height: 1.12; }
+#host-session { margin: 6px 0 0; color: var(--muted); font: .9rem var(--mono); }
+#host-status { padding: 10px 14px; border-left: 3px solid var(--mint); background: var(--chrome); }
+#host-status[data-error] { border-color: var(--amber); }
+.host-console .host-card {
+  min-width: 0;
+  margin: 0;
+  padding: clamp(14px, 3vw, 24px);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+  box-shadow: 0 12px 30px #030e1466;
+}
+.host-console #host-login { max-width: 460px; box-shadow: inset 0 3px var(--mint); }
+#host-login label { display: block; margin-bottom: 8px; }
+#host-code { min-width: 0; flex: 1 1 140px; }
+.host-mode { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.host-console :is(button, input, select) { min-height: 40px; font: inherit; }
+.host-console :is(input, select) {
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--base);
+  color: var(--text);
+}
+.host-console .host-actions button {
+  padding: 6px 12px;
+  border: 1px solid #52747a;
+  border-radius: 6px;
+  background: var(--chrome);
+}
+.host-console button:enabled:hover { border-color: var(--mint); }
+.host-console button:disabled { cursor: default; }
+.host-console button.host-primary { background: var(--mint); color: var(--base); font-weight: 700; }
+.host-section-head h2 { margin: 0; font-size: 1.15rem; }
+.host-section-head > span { color: var(--mint); font: .875rem var(--mono); }
+.host-muted { color: var(--muted); }
+.host-days {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  padding: 0;
+  margin: 16px 0 0;
+  list-style: none;
+}
+.host-page .host-days li { padding: 12px; background: var(--base); }
+.host-days li[aria-current="step"] { border-color: var(--mint); box-shadow: inset 0 2px var(--mint); }
+.host-days span { color: var(--muted); font: .8rem var(--mono); }
+.host-days [aria-current] span { color: var(--mint); }
+.host-page .host-days strong { margin: 4px 0 0; }
+.host-day-actions { margin-top: 16px; }
+.host-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(260px, 1fr);
+  gap: 16px;
+  align-items: start;
+  margin-top: 16px;
+}
+#host-teams li, #host-requests li { background: var(--base); }
+.host-page .host-team-head strong { margin: 0; }
+.host-balance { color: var(--mint); font: 1.05rem var(--mono); white-space: nowrap; }
+.host-team-details { margin: 4px 0 10px; color: var(--muted); font-size: .9rem; }
+.host-team-controls + .host-team-controls { margin-top: 8px; }
+.host-team-controls button { font-size: .9rem; }
+@media (max-width: 740px) { .host-columns { grid-template-columns: 1fr; } }
+@media (max-width: 470px) { .host-days { grid-template-columns: 1fr; } }

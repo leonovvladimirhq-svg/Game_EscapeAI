@@ -606,12 +606,13 @@ function syncAgentWindow() {
     restore(agentWindow);
     window.dispatchEvent(new CustomEvent("gameai:agent-ready", {detail: previewQuery}));
   }
-  const phaseKey = `${team.day}:${team.agent_closed}:${team.rehearse_third}:${team.rehearse_break}`;
+  const phaseKey = `${team.day}:${team.agent_closed}:${team.rehearse_third}:${team.rehearse_break}:${team.journal_steps}:${team.version_accepted}`;
   if (agentPhaseKey === phaseKey) return;
   if (agentPhaseKey && team.day === 3 && !agentPhaseKey.startsWith("3:")) restore(agentWindow);
   agentPhaseKey = phaseKey;
   window.dispatchEvent(new CustomEvent("gameai:agent-phase", {
-    detail: {day: team.day, closed: team.agent_closed, next: team.rehearse_third, rehearseBreak: team.rehearse_break},
+    detail: {day: team.day, closed: team.agent_closed, next: team.rehearse_third, rehearseBreak: team.rehearse_break,
+      journalSteps: team.journal_steps, versionAccepted: team.version_accepted},
   }));
 }
 

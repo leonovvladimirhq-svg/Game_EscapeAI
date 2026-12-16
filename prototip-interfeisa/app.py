@@ -32,6 +32,7 @@ ASSETS = {
     "/robot-torgovets.webp": ("robot-torgovets.webp", "image/webp"),
     "/vedushchiy": ("vedushchiy.html", "text/html"),
     "/vedushchiy.js": ("vedushchiy.js", "text/javascript"),
+    "/vedushchiy.css": ("vedushchiy.css", "text/css"),
     **photo_gallery.ASSETS,
 }
 

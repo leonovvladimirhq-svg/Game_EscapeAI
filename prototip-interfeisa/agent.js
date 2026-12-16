@@ -98,7 +98,7 @@
     phase = detail;
     nextButton.hidden = !detail.next && !detail.rehearseBreak;
     nextButton.textContent = detail.rehearseBreak ? "Начать перерыв" : "Начать день 3";
-    if (changed) refresh();
+    if (changed || detail.journalSteps > journalSteps || (detail.versionAccepted && !versionAccepted)) refresh();
   });
   window.addEventListener("gameai:finale-decided", refresh);
 
