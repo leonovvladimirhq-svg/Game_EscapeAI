@@ -10,17 +10,18 @@
   const versionPanel = document.querySelector("#agent-version");
   const versionForm = document.querySelector("#version-form");
   const version = document.querySelector("#escape-version");
-  const references = document.querySelector("#version-references");
   const versionButton = versionForm.querySelector("button");
   const sendLabel = button.textContent;
   const versionLabel = versionButton.textContent;
   const nextButton = document.querySelector("#agent-next-day");
   const journalButton = document.querySelector("#agent-open-journal");
+  const caseButton = document.querySelector("#agent-open-case");
   let endpoint = "/api/agent";
   let previewQuery = "";
   let journalSteps = 0;
   let closed = false;
   let day = 0;
+  let versionAccepted = false;
   let phase;
   let sending = false;
 
@@ -62,8 +63,10 @@
     }
     day = data.day;
     closed = data.closed;
+    versionAccepted ||= data.versionAccepted;
     form.hidden = closed;
-    versionPanel.hidden = day !== 2 || closed || !data.journalUnlocked;
+    versionPanel.hidden = day !== 2 || closed || versionAccepted;
+    caseButton.hidden = day !== 2 || !versionAccepted;
     if (day === 3) input.placeholder = "Например, что помогло бы проверить расход ресурсов?";
     showMessages(data.messages);
     showStatus(closed
@@ -72,7 +75,7 @@
         : "Решение принято. Разговор с агентом завершён."
       : data.feedback || {
         busy: "У команды уже есть реплика в ожидании ответа.",
-        limit: "Лимит сообщений пока исчерпан. Если журнал открыт, можно отправить итоговую версию.",
+        limit: "Лимит сообщений пока исчерпан. Можно отправить итоговую версию.",
       }[data.result] || "");
   }
 
@@ -92,7 +95,8 @@
   window.addEventListener("gameai:agent-phase", ({detail}) => {
     const changed = phase && (phase.day !== detail.day || phase.closed !== detail.closed);
     phase = detail;
-    nextButton.hidden = !detail.next;
+    nextButton.hidden = !detail.next && !detail.rehearseBreak;
+    nextButton.textContent = detail.rehearseBreak ? "Начать перерыв" : "Начать день 3";
     if (changed) refresh();
   });
   window.addEventListener("gameai:finale-decided", refresh);
@@ -101,7 +105,7 @@
     if (!payload.question || sending || closed) return;
     const activeButton = payload.action === "verdict" ? versionButton : button;
     const pendingLabel = payload.action === "verdict" ? "Агент сверяет версию…" : "Ждём ответ агента…";
-    sending = button.disabled = versionButton.disabled = input.readOnly = version.readOnly = references.readOnly = true;
+    sending = button.disabled = versionButton.disabled = input.readOnly = version.readOnly = true;
     activeButton.dataset.pending = "";
     activeButton.textContent = pendingLabel;
     showStatus(pendingLabel);
@@ -117,11 +121,14 @@
     } catch {
       showStatus("Связь прервалась. Отправь вопрос ещё раз.");
     } finally {
-      sending = button.disabled = versionButton.disabled = input.readOnly = version.readOnly = references.readOnly = false;
+      sending = button.disabled = versionButton.disabled = input.readOnly = version.readOnly = false;
       delete activeButton.dataset.pending;
       button.textContent = sendLabel;
       versionButton.textContent = versionLabel;
-      if (!closed) focusTarget.focus({preventScroll: true});
+      if (!closed) {
+        const target = focusTarget === version && versionAccepted ? caseButton : focusTarget;
+        target.focus({preventScroll: true});
+      }
     }
   }
 
@@ -131,7 +138,8 @@
   });
   versionForm.addEventListener("submit", (event) => {
     event.preventDefault();
-    send({action: "verdict", question: version.value.trim(), references: references.value.trim()}, version);
+    send({action: "verdict", question: version.value.trim()}, version);
   });
   journalButton.addEventListener("click", () => document.querySelector('[data-launch="journal"]').click());
+  caseButton.addEventListener("click", () => document.querySelector('[data-launch="notes"]').click());
 }

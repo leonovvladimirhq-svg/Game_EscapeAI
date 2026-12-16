@@ -119,16 +119,14 @@ WINDOWS = (
             <details class="agent-version" id="agent-version" hidden>
               <summary>Представить версию побега</summary>
               <form class="agent-form" id="version-form">
-                <label for="escape-version">Как агент вышел из Контура?</label>
+                <label for="escape-version">Что произошло? Расскажите своими словами</label>
                 <textarea id="escape-version" rows="4" maxlength="1600"
-                  placeholder="Восстановите цепочку событий и объясните, что подтверждают ваши улики." required></textarea>
-                <label for="version-references">Отметки из журнала</label>
-                <input id="version-references" maxlength="160" placeholder="Например, Ф-02, 09:41:12"
-                  aria-describedby="version-reference-help" required>
-                <p id="version-reference-help">Укажите от двух до шести меток фрагментов или точных отметок времени.</p>
-                <button type="submit">Отправить версию на проверку</button>
+                  placeholder="Вспомните, почему преподаватель ошибся или как агент получил возможность выйти." required></textarea>
+                <p>Достаточно одного-двух предложений.</p>
+                <button type="submit">Отправить объяснение</button>
               </form>
             </details>
+            <button type="button" class="agent-shortcut" id="agent-open-case" hidden>Открыть лист дела</button>
             <button type="button" class="agent-shortcut" id="agent-next-day" hidden>Начать день 3</button>
           </div>
         </div>

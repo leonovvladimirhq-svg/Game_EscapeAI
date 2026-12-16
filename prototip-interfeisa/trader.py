@@ -114,7 +114,8 @@ def initialize():
             CREATE TABLE IF NOT EXISTS trader_teams (
                 token TEXT PRIMARY KEY, preview INTEGER NOT NULL,
                 started REAL NOT NULL, nickname TEXT,
-                round INTEGER NOT NULL DEFAULT 1, active INTEGER NOT NULL DEFAULT 1
+                round INTEGER NOT NULL DEFAULT 1, active INTEGER NOT NULL DEFAULT 1,
+                version_accepted INTEGER NOT NULL DEFAULT 0
             );
             CREATE TABLE IF NOT EXISTS trader_rewards (
                 id INTEGER PRIMARY KEY, token TEXT NOT NULL, source TEXT NOT NULL,
@@ -142,13 +143,15 @@ def initialize():
             db.execute("ALTER TABLE game_rounds ADD COLUMN day_ended REAL NOT NULL DEFAULT 0")
         # У команд старого прототипа сохраняются имена и награды первого прогона.
         columns = {row["name"] for row in db.execute("PRAGMA table_info(trader_teams)")}
-        if {"round", "active"} - columns:
+        if {"round", "active", "version_accepted"} - columns:
             db.execute("BEGIN IMMEDIATE")
             columns = {row["name"] for row in db.execute("PRAGMA table_info(trader_teams)")}
             if "round" not in columns:
                 db.execute("ALTER TABLE trader_teams ADD COLUMN round INTEGER NOT NULL DEFAULT 1")
             if "active" not in columns:
                 db.execute("ALTER TABLE trader_teams ADD COLUMN active INTEGER NOT NULL DEFAULT 1")
+            if "version_accepted" not in columns:
+                db.execute("ALTER TABLE trader_teams ADD COLUMN version_accepted INTEGER NOT NULL DEFAULT 0")
         game = game_round(db, 0)
         if game["day"] == 1 and team_voting.test_team_count(game):
             if not db.in_transaction:
@@ -400,6 +403,11 @@ def host_view(db, game, action, data):
         else:
             advance_day(db, game, now)
             return host_view(db, game_round(db, preview), "host-state", {})
+    if action == "host-end-investigation":
+        if preview or day != 2 or not end_second_day(db, game, now):
+            result = "day_not_ready"
+        else:
+            game, result = game_round(db, preview), "break_started"
     if action in ("host-approve", "host-award"):
         team = next((team for team in teams if team["id"] == data.get("team")), None)
         if team is None:
@@ -424,8 +432,9 @@ def host_view(db, game, action, data):
     """, (preview, number))
     return {
         "result": result, "round": number, "day": day, "next_ready": next_ready,
+        "can_end_investigation": not preview and day == 2 and not game["day_ended"],
         "pending": [{**dict(row), "title": PRODUCTS[row["product"]][0]} for row in pending],
-        "teams": [{"team": team["id"], "nickname": team["nickname"],
+        "teams": [{"team": team["id"], "nickname": team["nickname"], "version_accepted": bool(team["version_accepted"]),
                    "rewards": wallet(db, team["token"])[0]} for team in teams],
     }
 
@@ -481,6 +490,8 @@ def view(db, team, game, result):
         "agent_closed": game["day"] == 2 and agent_channel_closed(game),
         "rehearse_third": game["preview"] == game_access.AGENT_PREVIEW and game["day"] == 2
         and bool(game["day_ended"]) and current_phase == "waiting",
+        "rehearse_break": game["preview"] == game_access.AGENT_PREVIEW and game["day"] == 2
+        and not game["day_ended"] and bool(team["version_accepted"]),
         "age_won": bool(winner and winner["token"] == team["token"]),
         "bonus_day": next((row["bonus_day"] for row in purchased if row["product"] == 1), None),
         "inventory": [
@@ -496,8 +507,8 @@ def serve(handler, *, post=False):
     request = urlsplit(handler.path)
     action = request.path[len(BASE) + 1:]
     allowed = (
-        ("start", "name", "guess", "discover", "buy", "use", "item", "chat", "rehearse-third",
-         "host-approve", "host-award", "host-next", "host-reset")
+        ("start", "name", "guess", "discover", "buy", "use", "item", "chat", "rehearse-third", "rehearse-break",
+         "host-approve", "host-award", "host-next", "host-reset", "host-end-investigation")
         if post else ("state", "chat", "host-state")
     )
     if action not in allowed:
@@ -565,6 +576,12 @@ def serve(handler, *, post=False):
                 if (team and preview == game_access.AGENT_PREVIEW and game["day"] == 2
                         and game["day_ended"] and phase(db, team, game, now)[0] == "waiting"):
                     advance_day(db, game, now)
+                    game = game_round(db, preview)
+                else:
+                    result = "day_not_ready"
+            elif action == "rehearse-break":
+                if (team and team["started"] and team["version_accepted"] and preview == game_access.AGENT_PREVIEW
+                        and end_second_day(db, game, time.time())):
                     game = game_round(db, preview)
                 else:
                     result = "day_not_ready"

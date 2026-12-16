@@ -606,12 +606,12 @@ function syncAgentWindow() {
     restore(agentWindow);
     window.dispatchEvent(new CustomEvent("gameai:agent-ready", {detail: previewQuery}));
   }
-  const phaseKey = `${team.day}:${team.agent_closed}:${team.rehearse_third}`;
+  const phaseKey = `${team.day}:${team.agent_closed}:${team.rehearse_third}:${team.rehearse_break}`;
   if (agentPhaseKey === phaseKey) return;
   if (agentPhaseKey && team.day === 3 && !agentPhaseKey.startsWith("3:")) restore(agentWindow);
   agentPhaseKey = phaseKey;
   window.dispatchEvent(new CustomEvent("gameai:agent-phase", {
-    detail: {day: team.day, closed: team.agent_closed, next: team.rehearse_third},
+    detail: {day: team.day, closed: team.agent_closed, next: team.rehearse_third, rehearseBreak: team.rehearse_break},
   }));
 }
 
@@ -623,7 +623,7 @@ document.querySelector("#agent-next-day").addEventListener("click", async (event
   const button = event.currentTarget;
   button.disabled = true;
   try {
-    await traderRequest("rehearse-third", {});
+    await traderRequest(team?.rehearse_break ? "rehearse-break" : "rehearse-third", {});
   } catch {
     message(document.querySelector("#agent-status"), networkError);
   } finally {

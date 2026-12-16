@@ -6,6 +6,9 @@ const panel = document.querySelector("#host-panel");
 const status = document.querySelector("#host-status");
 const mode = document.querySelector("#host-mode");
 const reset = document.querySelector("#host-reset");
+const investigation = document.querySelector("#host-investigation");
+const investigationProgress = document.querySelector("#host-investigation-progress");
+const endInvestigation = document.querySelector("#host-end-investigation");
 const requests = document.querySelector("#host-requests");
 const teams = document.querySelector("#host-teams");
 let code = "";
@@ -42,6 +45,10 @@ function render(updated) {
   state = updated;
   document.querySelector("#host-session").textContent = `Сессия ${state.round} · день ${state.day}`;
   reset.textContent = mode.value === "preview" ? "Сбросить прогон" : "Сбросить игру";
+  investigation.hidden = mode.value === "preview" || state.day !== 2;
+  endInvestigation.hidden = !state.can_end_investigation;
+  const progress = `Объяснение принято у ${state.teams.filter((team) => team.version_accepted).length} из ${state.teams.length} команд.`;
+  if (investigationProgress.textContent !== progress) investigationProgress.textContent = progress;
   document.querySelector("#requests-empty").hidden = Boolean(state.pending.length);
   document.title = state.pending.length ? `(${state.pending.length}) Ведущий — Побег ИИ` : "Ведущий — Побег ИИ";
   const nextSignature = JSON.stringify([mode.value, state.round, state.pending, state.teams]);
@@ -91,6 +98,8 @@ async function request(action, data) {
       already_rewarded: "Эта награда уже выдана.",
       session_changed: "Сессия уже сменилась. Проверьте текущий список.",
       unavailable: "Запрос уже обработан или команда вышла из сессии.",
+      break_started: "Начался десятиминутный перерыв.",
+      day_not_ready: "Действие уже выполнено или сейчас недоступно.",
     }[updated.result] ?? "Готово.");
   } catch {
     show("Связь с сервером прервалась. Попробуйте ещё раз.");
@@ -117,4 +126,5 @@ mode.addEventListener("change", () => {
 reset.addEventListener("click", () => {
   if (confirm("Начать новую сессию? Прогресс текущей сессии станет недоступен.")) request("host-reset", {});
 });
+endInvestigation.addEventListener("click", () => request("host-end-investigation", {}));
 setInterval(() => request("host-state"), 2000);
