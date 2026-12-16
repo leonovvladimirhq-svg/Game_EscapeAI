@@ -5,7 +5,6 @@ const input = document.querySelector("#host-code");
 const panel = document.querySelector("#host-panel");
 const status = document.querySelector("#host-status");
 const mode = document.querySelector("#host-mode");
-const next = document.querySelector("#host-next");
 const reset = document.querySelector("#host-reset");
 const requests = document.querySelector("#host-requests");
 const teams = document.querySelector("#host-teams");
@@ -41,8 +40,6 @@ function entry(label, ...controls) {
 
 function render(updated) {
   state = updated;
-  next.disabled = !state.next_ready;
-  next.hidden = mode.value === "preview";
   document.querySelector("#host-session").textContent = `Сессия ${state.round} · день ${state.day}`;
   reset.textContent = mode.value === "preview" ? "Сбросить прогон" : "Сбросить игру";
   document.querySelector("#requests-empty").hidden = Boolean(state.pending.length);
@@ -94,7 +91,6 @@ async function request(action, data) {
       already_rewarded: "Эта награда уже выдана.",
       session_changed: "Сессия уже сменилась. Проверьте текущий список.",
       unavailable: "Запрос уже обработан или команда вышла из сессии.",
-      day_not_ready: "Дождитесь, пока у команд закончится ночь.",
     }[updated.result] ?? "Готово.");
   } catch {
     show("Связь с сервером прервалась. Попробуйте ещё раз.");
@@ -113,13 +109,11 @@ login.addEventListener("submit", (event) => {
 });
 mode.addEventListener("change", () => {
   state = undefined;
-  next.disabled = true;
   requests.replaceChildren();
   teams.replaceChildren();
   show("");
   request("host-state");
 });
-next.addEventListener("click", () => request("host-next", {}));
 reset.addEventListener("click", () => {
   if (confirm("Начать новую сессию? Прогресс текущей сессии станет недоступен.")) request("host-reset", {});
 });

@@ -477,6 +477,9 @@ class DesktopHandler(BaseHTTPRequestHandler):
 class DesktopServer(ThreadingHTTPServer):
     request_queue_size = 64
 
+    def service_actions(self):
+        trader.advance_after_night()
+
 
 def load_local_settings(path):
     allowed = {
@@ -516,13 +519,14 @@ def main():
     trader.initialize()
     agent_chat.initialize()
     finale.initialize()
+    trader.advance_after_night()
     with DesktopServer(("127.0.0.1", options.port), DesktopHandler) as server:
         url = f"http://127.0.0.1:{server.server_port}/"
         print(f"Прототип запущен: {url}", flush=True)
         if options.open:
             webbrowser.open(url)
         try:
-            server.serve_forever()
+            server.serve_forever(poll_interval=1)
         except KeyboardInterrupt:
             pass
 

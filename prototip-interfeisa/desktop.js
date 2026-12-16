@@ -299,11 +299,13 @@ function renderClock() {
   const day = team.phase === "day";
   const reviewing = day && team.day === 2 && remaining === 0;
   const label = reviewing ? "Разбор версии" : day ? "До конца дня" : "До конца ночи";
+  const afterNight = team.auto_next_day ? `Переход к дню ${team.day + 1}` :
+    !preview && team.day === 1 ? "Завершите расследование" : "Ожидание";
   phaseLabel.textContent = preview === 1 ? "Проверка" : day ? `День ${team.day} из 3` :
-    night ? `Ночь ${team.day}` : team.day === 3 ? "День 3 · подведение итогов" : "Ожидание";
+    night ? `Ночь ${team.day}` : team.day === 3 ? "День 3 · подведение итогов" : afterNight;
   clockLabel.textContent = label;
   countdown.setAttribute("aria-label", label);
-  const clockHidden = remaining === null || team.phase === "waiting" || reviewing;
+  const clockHidden = remaining === null || (!day && !night) || reviewing;
   if (reviewing) phaseLabel.textContent = "День 2 · разбор версии";
   countdown.parentElement.hidden = clockHidden;
   if (!clockHidden) {

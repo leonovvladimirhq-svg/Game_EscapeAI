@@ -3,6 +3,7 @@
 from contextlib import closing
 from http.cookies import CookieError, SimpleCookie
 import json
+import logging
 import os
 from pathlib import Path
 import re
@@ -100,9 +101,9 @@ def shop_html():
     """
 
 
-def connect():
+def connect(*, timeout=5):
     directory = Path(os.environ.get("STATE_DIRECTORY") or Path(__file__).resolve().parent)
-    db = sqlite3.connect(directory / "trader.sqlite3")
+    db = sqlite3.connect(directory / "trader.sqlite3", timeout=timeout)
     db.row_factory = sqlite3.Row
     return db
 
@@ -161,15 +162,10 @@ def game_round(db, preview):
 
 
 def end_first_day(db, game, now):
-    latest = db.execute("""
-        SELECT MAX(started) FROM trader_teams
-        WHERE preview = ? AND round = ? AND active = 1
-    """, (game["preview"], game["number"])).fetchone()[0]
-    end = min(now, latest + DAY) if latest and not game["preview"] else now
     db.execute("""
         UPDATE game_rounds SET day_ended = ?
         WHERE preview = ? AND number = ? AND day = 1 AND day_ended = 0
-    """, (end, game["preview"], game["number"]))
+    """, (now, game["preview"], game["number"]))
 
 
 def end_second_day(db, game, now):
@@ -186,8 +182,25 @@ def agent_channel_closed(game):
 def advance_day(db, game, now):
     db.execute("""
         UPDATE game_rounds SET day = day + 1, day_started = ?, day_ended = 0
-        WHERE preview = ? AND number = ?
-    """, (now, game["preview"], game["number"]))
+        WHERE preview = ? AND number = ? AND day = ? AND day_ended = ?
+    """, (now, game["preview"], game["number"], game["day"], game["day_ended"]))
+
+
+def auto_next_day(game):
+    return game["preview"] == 0 and game["day"] < 3 and game["day_ended"] > 0
+
+
+def advance_after_night():
+    try:
+        with closing(connect(timeout=0)) as db, db:
+            game = game_round(db, 0)
+            now = time.time()
+            if auto_next_day(game) and game["day_ended"] + NIGHT <= now:
+                advance_day(db, game, now)
+    except sqlite3.OperationalError as error:
+        # Повторим после завершения другой записи, не задерживая приём запросов.
+        if "locked" not in str(error).lower():
+            logging.exception("Не удалось обновить игровой день")
 
 
 def phase(db, team, game, now):
@@ -464,6 +477,7 @@ def view(db, team, game, result):
         "nickname": team["nickname"], "phase": current_phase, "remaining": remaining,
         "rewards": rewards, "purchased": [row["product"] for row in purchased], "balance": balance,
         "day": game["day"], "age_claimed": bool(winner),
+        "auto_next_day": auto_next_day(game),
         "agent_closed": game["day"] == 2 and agent_channel_closed(game),
         "rehearse_third": game["preview"] == game_access.AGENT_PREVIEW and game["day"] == 2
         and bool(game["day_ended"]) and current_phase == "waiting",
