@@ -35,18 +35,6 @@ def credits(item):
     return f'{escape(item["credit"])} · {license_name} · {source}'
 
 
-def notes(item):
-    case = item.get("case")
-    if not case:
-        return ""
-    link = ""
-    if case.get("url"):
-        link = f' <a target="_blank" rel="noopener" href="{escape(case["url"])}">Разбор случая</a>'
-    if case.get("research"):
-        link = f' <a target="_blank" rel="noopener" href="{escape(case["research"])}">Исследование</a>'
-    return f'<p>{escape(case["note"])}{link}</p>'
-
-
 def render(query, preview, state, round_number, status, standings, started):
     suffix = f"?preview={preview}" if preview else ""
     gallery_url = f"/messenger/gallery{suffix}"
@@ -67,18 +55,7 @@ def render(query, preview, state, round_number, status, standings, started):
     for number, item in FRAMES.items():
         frame_image = image(number, item)
         picked = " · Выбор команды" if number in state.selected else ""
-        if state.passed:
-            verdict = "Сгенерировано ИИ" if number in GENERATED else "Фотография"
-            cards.append(f"""
-              <article class="gallery-card">
-                {frame_image}
-                <h2>№{number}. {escape(item["title"])}</h2>
-                <p><strong>{verdict}</strong>{picked}</p>
-                {notes(item)}
-                <p class="gallery-credit">{credits(item)}</p>
-              </article>
-            """)
-        elif voting:
+        if voting:
             selected = " checked" if number in state.selected else ""
             cards.append(f"""
               <article class="gallery-card">
@@ -105,7 +82,7 @@ def render(query, preview, state, round_number, status, standings, started):
                 "used": "Вторая попытка команды использована.",
             }
             text = retry_messages.get(state.retry, "Попытка №2 доступна у торговца ночью.")
-            status = f'<p role="status">Закрытый канал откроется при четырёх совпадениях. {text}</p>'
+            status = f'<p role="status">Закрытый канал пока недоступен. {text}</p>'
             status += f'<p><a href="{gallery_url}">Обновить итоги</a></p>'
     if not voting:
         return f"{navigation}{status}{standings}{grid}"

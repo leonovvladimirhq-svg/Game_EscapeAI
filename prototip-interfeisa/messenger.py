@@ -107,27 +107,15 @@ def round_status(state, label, reload_url, started):
 def results_html(state, kind):
     posts = kind == "post"
     heading = "Пост" if posts else "Кадр"
-    show_verdict = posts or state.passed
+    title = "Самые популярные посты" if posts else "Самые популярные кадры"
     rows = []
     for number, votes in state.leaders:
-        explanation = ""
-        if show_verdict:
-            is_ai = number in team_voting.KEYS[kind]
-            verdict = "Создано ИИ" if is_ai else "Архивная публикация" if posts else "Фотография"
-            detail = ""
-            if posts:
-                post = team_voting.POSTS[number]
-                url = escape(post["source"]["url"])
-                detail = (f'<small>{escape(post.get("correction", ""))} '
-                          f'<a href="{url}" target="_blank" rel="noopener">Источник</a></small>')
-            explanation = f"<td><strong>{verdict}</strong>{detail}</td>"
-        rows.append(f'<tr><th scope="row">{heading} №{number}</th><td>{votes}</td>{explanation}</tr>')
-    third_column = "<th>Проверка</th>" if show_verdict else ""
+        share = votes / state.submitted
+        rows.append(f'<tr><th scope="row">{heading} №{number}</th><td>{votes}</td><td>{share:.0%}</td></tr>')
     return f"""
         <section class="summary" aria-labelledby="results-title">
-          <h2 id="results-title">Таблица лидеров</h2>
-          <p>Совпадений с ключом: {state.matches} из {team_voting.PICKS}.</p>
-          <table><thead><tr><th>{heading}</th><th>Голоса команд</th>{third_column}</tr></thead>
+          <h2 id="results-title">{title}</h2>
+          <table><thead><tr><th>{heading}</th><th>Голоса команд</th><th>Доля команд</th></tr></thead>
             <tbody>{"".join(rows)}</tbody></table>
           <p><small>При равенстве голосов выше стоит вариант с меньшим номером.</small></p>
         </section>
@@ -197,7 +185,7 @@ def render(page, preview, query, post, photo, game, started):
                        f'Открыть сигнал для прогона</a></p>{content}')
     elif page == "evidence":
         content = (
-            '<p>Команды ищут пять изображений ИИ. Если в общем списке лидеров будет хотя бы четыре совпадения, откроется закрытый канал.</p>'
+            '<p>Команды ищут пять изображений ИИ. По итогам голосования может открыться закрытый канал.</p>'
             f'<p><a class="action" href="{page_url("gallery", preview)}">Открыть фотогалерею</a></p>'
         )
     elif page == "gallery" and test_teams and not photo.closed and not photo.eligible:
