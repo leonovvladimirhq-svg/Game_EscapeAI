@@ -2,6 +2,7 @@
 
 {
   const transcript = document.querySelector("#agent-messages");
+  const conversation = transcript.closest(".agent-conversation");
   const form = document.querySelector("#agent-form");
   const input = document.querySelector("#agent-question");
   const button = form.querySelector("button");
@@ -37,7 +38,10 @@
       item.append(author, text);
       return item;
     }));
-    transcript.lastElementChild?.scrollIntoView({block: "start"});
+    const lastMessage = transcript.lastElementChild;
+    if (lastMessage) {
+      conversation.scrollTop = lastMessage.getBoundingClientRect().top - transcript.getBoundingClientRect().top;
+    }
   }
 
   async function exchange(options) {

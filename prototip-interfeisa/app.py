@@ -107,7 +107,7 @@ WINDOWS = (
         """
         <div class="agent-room">
           <img class="agent-portrait" src="/ii-agent.webp" alt="Сбежавший ИИ в цифровой среде" loading="lazy">
-          <div class="agent-conversation">
+          <div class="agent-conversation" role="region" aria-label="Разговор с ИИ-агентом" tabindex="0">
             <ol class="agent-messages" id="agent-messages" aria-label="Переписка с ИИ-агентом" aria-live="polite"></ol>
             <p class="agent-status" id="agent-status" role="status" hidden></p>
             <button type="button" class="agent-shortcut" id="agent-open-journal" hidden>Открыть журнал</button>
