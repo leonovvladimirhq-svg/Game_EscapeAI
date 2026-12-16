@@ -316,7 +316,10 @@ def complete_turn(turn, team, game, question, steps, history, evidence):
             note = ARCHIVE_REPLIES[steps] if advanced else ARCHIVE_QUESTIONS[steps]
             if advanced:
                 # The next checkpoint supersedes a repeated question about the current one.
-                answer = answer.removesuffix(ARCHIVE_QUESTIONS[steps]).rstrip()
+                previous_question = ARCHIVE_QUESTIONS[steps]
+                if answer.endswith(previous_question):
+                    answer = answer[:-len(previous_question)]
+                answer = answer.rstrip()
             answer = "\n\n".join(filter(None, (answer, note)))
         db.execute("UPDATE agent_turns SET pending = 0, reply = ? WHERE id = ?", (answer, turn))
     return result
