@@ -148,6 +148,12 @@ def initialize():
                 db.execute("ALTER TABLE trader_teams ADD COLUMN round INTEGER NOT NULL DEFAULT 1")
             if "active" not in columns:
                 db.execute("ALTER TABLE trader_teams ADD COLUMN active INTEGER NOT NULL DEFAULT 1")
+        game = game_round(db, 0)
+        if game["day"] == 1 and team_voting.test_team_count(game):
+            if not db.in_transaction:
+                db.execute("BEGIN IMMEDIATE")
+            team_voting.finalize(db, game, "post")
+            team_voting.finalize(db, game, "photo")
 
 
 def game_round(db, preview):

@@ -19,6 +19,7 @@ KEYS = {
 PICKS = 5
 PASS = 4
 RETRY_PRODUCT = 3
+FIRST_ACT_TEST_TEAMS = 3
 
 
 @dataclass(frozen=True)
@@ -69,12 +70,23 @@ def scope(game, kind):
     return game["preview"], game["number"], kind
 
 
-def roster(db, game, kind):
+def test_team_count(game):
+    return FIRST_ACT_TEST_TEAMS if not game["preview"] else 0
+
+
+def frozen_roster(db, game, kind):
     frozen = db.execute("""
         SELECT tokens FROM voting_rosters WHERE preview = ? AND round = ? AND kind = ?
     """, scope(game, kind)).fetchone()
-    if frozen:
-        return set(json.loads(frozen["tokens"])), True
+    return set(json.loads(frozen["tokens"])) if frozen else None
+
+
+def roster(db, game, kind):
+    frozen = frozen_roster(db, game, kind)
+    if frozen is not None:
+        return frozen, True
+    if kind == "photo" and test_team_count(game):
+        return frozen_roster(db, game, "post") or set(), False
     rows = db.execute("""
         SELECT token FROM trader_teams
         WHERE preview = ? AND round = ? AND started > 0 AND active = 1
@@ -85,6 +97,7 @@ def roster(db, game, kind):
 def ballots(db, game, kind, tokens):
     rows = db.execute("""
         SELECT token, choices FROM team_ballots WHERE preview = ? AND round = ? AND kind = ?
+        ORDER BY rowid
     """, scope(game, kind))
     return {row["token"]: json.loads(row["choices"]) for row in rows if row["token"] in tokens}
 
@@ -99,8 +112,10 @@ def progress(db, game, kind, token=None):
     order = db.execute("""
         SELECT status FROM trader_orders WHERE token = ? AND product = ?
     """, (token, RETRY_PRODUCT)).fetchone() if kind == "photo" and token in tokens else None
+    total = test_team_count(game) if not closed and (kind == "post" or not tokens) else 0
     return Progress(
-        len(tokens), len(votes), frozenset(votes.get(token, ())), token in tokens,
+        total or len(tokens),
+        len(votes), frozenset(votes.get(token, ())), token in tokens,
         leaders, sum(number in KEYS[kind] for number, _ in leaders), closed,
         order["status"] if order else "",
     )
@@ -108,7 +123,15 @@ def progress(db, game, kind, token=None):
 
 def finalize(db, game, kind):
     tokens, closed = roster(db, game, kind)
-    if tokens and not closed and len(ballots(db, game, kind, tokens)) == len(tokens):
+    if not tokens or closed:
+        return
+    votes = ballots(db, game, kind, tokens)
+    limit = test_team_count(game)
+    if kind == "post" and limit:
+        if len(votes) < limit:
+            return
+        tokens = set(list(votes)[:limit])
+    if tokens <= votes.keys():
         db.execute("""
             INSERT INTO voting_rosters (preview, round, kind, tokens) VALUES (?, ?, ?, ?)
         """, (*scope(game, kind), json.dumps(sorted(tokens))))

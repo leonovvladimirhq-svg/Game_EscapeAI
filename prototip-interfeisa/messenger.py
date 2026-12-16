@@ -134,7 +134,7 @@ def results_html(state, kind):
     """
 
 
-def investigation(state, preview, round_number, started):
+def investigation(state, preview, round_number, started, test_teams):
     cards = []
     for number, post in team_voting.POSTS.items():
         avatar = f'<span class="avatar tone-{number % 4}" aria-hidden="true">{number:02}</span>'
@@ -159,9 +159,10 @@ def investigation(state, preview, round_number, started):
               <div class="vote-bar"><button type="submit">Отправить выбор команды</button> <span data-pick-count></span></div>
             </form>
         """
+    gallery_ready = state.closed and state.eligible if test_teams else state.passed and started
     next_step = (
         f'<p><a class="action" href="{page_url("gallery", preview)}">Перейти к фотографиям</a></p>'
-        if state.passed and started else ""
+        if gallery_ready else ""
     )
     return f"{status}{results_html(state, 'post') if state.closed else ''}{next_step}{feed}"
 
@@ -169,6 +170,7 @@ def investigation(state, preview, round_number, started):
 def render(page, preview, query, post, photo, game, started):
     round_number = game["number"]
     trial = preview == game_access.AGENT_PREVIEW
+    test_teams = team_voting.test_team_count(game)
     unlocked = started and (photo.passed or trial)
     active_page = "evidence" if page == "gallery" else page
     title = "Фотогалерея" if page == "gallery" else PAGES[page]
@@ -189,7 +191,7 @@ def render(page, preview, query, post, photo, game, started):
     notice = notices.get(query.get("notice", [""])[0])
     feedback = f'<p class="feedback" role="status">{notice}</p>' if notice else ""
     if page == "investigation":
-        content = investigation(post, preview, round_number, started)
+        content = investigation(post, preview, round_number, started, test_teams)
         if trial and started:
             content = (f'<p><a class="action" href="{page_url("channel", preview)}">'
                        f'Открыть сигнал для прогона</a></p>{content}')
@@ -197,6 +199,11 @@ def render(page, preview, query, post, photo, game, started):
         content = (
             '<p>Команды ищут пять изображений ИИ. Если в общем списке лидеров будет хотя бы четыре совпадения, откроется закрытый канал.</p>'
             f'<p><a class="action" href="{page_url("gallery", preview)}">Открыть фотогалерею</a></p>'
+        )
+    elif page == "gallery" and test_teams and not photo.closed and not photo.eligible:
+        content = (
+            f'<p>Фотогалерея откроется после голосования за посты. Команд для прогона: {test_teams}.</p>'
+            f'<p><a class="action" href="{page_url("investigation", preview)}">К расследованию</a></p>'
         )
     elif page == "gallery":
         status = round_status(photo, "итоги", page_url("gallery", preview), started)
