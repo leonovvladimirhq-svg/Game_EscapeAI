@@ -345,7 +345,7 @@ def render_desktop():
               <b id="day-countdown" role="timer" aria-label="До конца дня">50:00</b></span>
             <span class="ram-wallet" id="ram-wallet" title="Планки оперативной памяти">
               <i class="ram-icon" aria-hidden="true"></i>
-              <span class="ram-label">ОЗУ</span> <b id="ram-count">0</b>
+              <span class="ram-label">ОЗУ</span> <b id="ram-count" aria-live="polite">0</b>
             </span>
           </div>
         </header>
@@ -400,8 +400,11 @@ class DesktopHandler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         request = urlsplit(self.path)
+        if game_access.mode(parse_qs(request.query)):
+            self.send_error(403)
+            return
         if request.path == f"{trader.BASE}/leave":
-            self.leave_team(game_access.mode(parse_qs(request.query)))
+            self.leave_team(0)
         elif request.path == agent_chat.API:
             agent_chat.serve(self, post=True)
         elif request.path == finale.API:
@@ -433,8 +436,8 @@ class DesktopHandler(BaseHTTPRequestHandler):
         url = urlsplit(self.path)
         path = url.path
         query = parse_qs(url.query)
-        if path == "/proba-agenta" and send_body:
-            game_access.invite(self, query)
+        if game_access.mode(query):
+            self.send_error(403)
             return
         if path == agent_chat.API and send_body:
             agent_chat.serve(self)
@@ -452,8 +455,12 @@ class DesktopHandler(BaseHTTPRequestHandler):
             messenger.serve(self, send_body)
             return
         if path == "/":
-            if query.get("proverka") == ["agent"] and not game_access.allowed(self, game_access.AGENT_PREVIEW):
-                self.send_error(403)
+            if query.get("proverka", [""])[0] in ("agent", "magazin"):
+                self.send_response(303)
+                self.send_header("Location", "/")
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
                 return
             content, media_type = render_desktop().encode("utf-8"), "text/html"
         elif path in ASSETS:

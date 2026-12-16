@@ -264,6 +264,7 @@ const welcomeForm = document.querySelector("#welcome-form");
 const welcomeButton = document.querySelector("#accept-welcome");
 const teamName = document.querySelector("#team-name");
 const desktopTeam = document.querySelector("#desktop-team");
+const ramCount = document.querySelector("#ram-count");
 const introTeamMenu = intro.querySelector(".team-menu");
 const introBrandMark = intro.querySelector(".brand > .brand-mark");
 const teamError = document.querySelector("#team-error");
@@ -278,11 +279,13 @@ let team;
 let phaseDeadline = null;
 let requestInProgress = false;
 let refreshInProgress = false;
+let pendingTraderWrites = 0;
 let stateVersion = 0;
 let eventHead;
 let inventoryState = "";
 let pollTimer;
 let clockTimer;
+let returningToWelcome = false;
 
 function message(element, value) {
   element.textContent = value;
@@ -318,6 +321,7 @@ function renderClock() {
 }
 
 function updateTrader(state) {
+  if (returningToWelcome) return;
   const previous = team;
   team = state.team;
   teamName.readOnly = Boolean(team?.nickname);
@@ -329,17 +333,19 @@ function updateTrader(state) {
     desktopTeam.title = desktopTeam.textContent;
   }
   if (!team) {
-    if (!desktop.hidden) {
+    if (previous || !desktop.hidden) {
+      returningToWelcome = true;
       clearInterval(pollTimer);
       clearInterval(clockTimer);
-      location.reload();
+      location.replace("/");
     }
     return;
   }
   phaseDeadline = team.remaining === null ? null : performance.now() + team.remaining * 1000;
   renderClock();
   syncAgentWindow();
-  document.querySelector("#ram-count").textContent = team.balance;
+  const balance = String(team.balance);
+  if (ramCount.textContent !== balance) ramCount.textContent = balance;
   message(document.querySelector("#time-bonus"), team.bonus_day > team.day ?
     `Бонус команды: день ${team.bonus_day} начнётся с 60:00.` : "");
   discoveryEntry.hidden = !team.rewards.includes("desktop");
@@ -377,17 +383,24 @@ function updateTrader(state) {
 }
 
 async function traderRequest(action, data, full = false) {
-  const version = data === undefined ? stateVersion : ++stateVersion;
-  const options = data === undefined ? {} : {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(data),
-  };
-  const response = await fetch(`/api/trader/${action}${previewQuery}`, options);
-  if (!response.ok) throw new Error(networkError);
-  const state = await response.json();
-  if (version === stateVersion) updateTrader(state);
-  return full ? state : state.result;
+  const write = data !== undefined;
+  const version = write ? ++stateVersion : stateVersion;
+  const options = {signal: AbortSignal.timeout(5000)};
+  if (write) {
+    pendingTraderWrites += 1;
+    options.method = "POST";
+    options.headers = {"Content-Type": "application/json"};
+    options.body = JSON.stringify(data);
+  }
+  try {
+    const response = await fetch(`/api/trader/${action}${previewQuery}`, options);
+    if (!response.ok) throw new Error(networkError);
+    const state = await response.json();
+    if (version === stateVersion) updateTrader(state);
+    return full ? state : state.result;
+  } finally {
+    if (write) pendingTraderWrites -= 1;
+  }
 }
 
 async function runAction(action, data, onResult, onError) {
@@ -570,6 +583,7 @@ function openLetter() {
   welcome.hidden = true;
   letter.hidden = false;
   document.querySelector("#letter-title").focus();
+  watchTeam();
 }
 
 function openDesktop({resume = false} = {}) {
@@ -584,17 +598,23 @@ function openDesktop({resume = false} = {}) {
   }
   syncAgentWindow();
   clockTimer = setInterval(renderClock, 250);
-  pollTimer = setInterval(async () => {
-    if (requestInProgress || refreshInProgress) return;
-    refreshInProgress = true;
-    try {
-      await traderRequest("state");
-    } catch {
-      // Следующее обновление повторит запрос.
-    } finally {
-      refreshInProgress = false;
-    }
-  }, 3000);
+  watchTeam();
+}
+
+function watchTeam() {
+  if (team && pollTimer === undefined) pollTimer = setInterval(refreshTeam, 1000);
+}
+
+async function refreshTeam() {
+  if (!team || returningToWelcome || refreshInProgress || pendingTraderWrites) return;
+  refreshInProgress = true;
+  try {
+    await traderRequest("state");
+  } catch {
+    // Следующее обновление повторит запрос.
+  } finally {
+    refreshInProgress = false;
+  }
 }
 
 function syncAgentWindow() {
@@ -616,8 +636,9 @@ function syncAgentWindow() {
   }));
 }
 
-window.addEventListener("gameai:version-verified", () => {
-  traderRequest("state").catch(() => { /* Обычное обновление повторит запрос. */ });
+window.addEventListener("gameai:version-verified", refreshTeam);
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) refreshTeam();
 });
 
 document.querySelector("#agent-next-day").addEventListener("click", async (event) => {

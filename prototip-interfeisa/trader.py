@@ -134,7 +134,7 @@ def initialize():
                 day INTEGER NOT NULL DEFAULT 1, day_started REAL NOT NULL DEFAULT 0,
                 day_ended REAL NOT NULL DEFAULT 0
             );
-            INSERT OR IGNORE INTO game_rounds (preview) VALUES (0), (1), (2);
+            INSERT OR IGNORE INTO game_rounds (preview) VALUES (0);
             CREATE TABLE IF NOT EXISTS trader_orders (
                 token TEXT NOT NULL, product INTEGER NOT NULL, price INTEGER NOT NULL,
                 status TEXT NOT NULL, bonus_day INTEGER,
@@ -376,12 +376,18 @@ def leave_team(handler, preview):
     with closing(connect()) as db, db:
         db.execute("BEGIN IMMEDIATE")
         game = game_round(db, preview)
-        db.execute("""
-            UPDATE trader_teams SET active = 0 WHERE token = ? AND preview = ? AND round = ?
-        """, (token, preview, game["number"]))
+        deactivate_team(db, game, token)
+    return game
+
+
+def deactivate_team(db, game, token):
+    removed = db.execute("""
+        UPDATE trader_teams SET active = 0
+        WHERE token = ? AND preview = ? AND round = ? AND active = 1
+    """, (token, game["preview"], game["number"])).rowcount
+    if removed:
         for kind in team_voting.OPTIONS:
             team_voting.finalize(db, game, kind)
-    return game
 
 
 def host_view(db, game, action, data):
@@ -413,13 +419,18 @@ def host_view(db, game, action, data):
             else:
                 end_second_day(db, game, now)
             game, result = game_round(db, preview), "break_started"
-    if action in ("host-approve", "host-award", "host-ram", "host-scenario"):
+    if action in ("host-approve", "host-award", "host-ram", "host-scenario", "host-remove-team"):
         team_id = data.get("team")
         team = db.execute("""
             SELECT * FROM trader_teams
-            WHERE rowid = ? AND preview = ? AND round = ? AND active = 1 AND started > 0
+            WHERE rowid = ? AND preview = ? AND round = ? AND active = 1 AND nickname IS NOT NULL
         """, (team_id, preview, number)).fetchone() if type(team_id) is int else None
-        if team is None or not team["started"]:
+        if team is None:
+            result = "unavailable"
+        elif action == "host-remove-team":
+            deactivate_team(db, game, team["token"])
+            result = "team_removed"
+        elif not team["started"] and action != "host-ram":
             result = "unavailable"
         elif action == "host-award":
             source = data.get("source")
@@ -564,7 +575,7 @@ def serve(handler, *, post=False):
     action = request.path[len(BASE) + 1:]
     allowed = (
         ("start", "name", "guess", "discover", "buy", "use", "item", "chat", "rehearse-third", "rehearse-break",
-         "host-approve", "host-award", "host-ram", "host-scenario", "host-break",
+         "host-approve", "host-award", "host-ram", "host-scenario", "host-break", "host-remove-team",
          "host-next", "host-reset", "host-end-investigation")
         if post else ("state", "chat", "host-state")
     )

@@ -5,8 +5,8 @@ const login = byId("host-login");
 const input = byId("host-code");
 const panel = byId("host-panel");
 const status = byId("host-status");
-const mode = byId("host-mode");
 const reset = byId("host-reset");
+const removeDialog = byId("host-remove-dialog");
 const nextDay = byId("host-next");
 const startBreak = byId("host-break");
 const requests = byId("host-requests");
@@ -16,6 +16,7 @@ let state;
 let signature = "";
 let activeRequest;
 let connectionLost = false;
+let removal;
 
 function show(message, error = false) {
   status.textContent = message;
@@ -26,10 +27,12 @@ function show(message, error = false) {
 function authenticated(visible) {
   login.hidden = visible;
   panel.hidden = !visible;
-  for (const id of ["host-toolbar", "host-session", "host-reset"]) byId(id).hidden = !visible;
+  for (const id of ["host-logout", "host-session", "host-reset"]) byId(id).hidden = !visible;
 }
 
 function logout() {
+  removal = undefined;
+  if (removeDialog.open) removeDialog.close();
   activeRequest?.controller.abort();
   activeRequest = undefined;
   code = "";
@@ -77,22 +80,34 @@ function teamEntry(team, scenario) {
   }
   if (team.inventory.length) details.push(team.inventory.join(", "));
   item.append(heading, element("p", details.join(" · "), "host-team-details"));
-  if (team.phase === "setup") return item;
-
   const data = {team: team.team};
+  const remove = element("button", "Убрать с дашборда", "host-remove");
+  remove.type = "button";
+  remove.setAttribute("aria-label", `Убрать с дашборда команду «${team.nickname}»`);
+  remove.addEventListener("click", () => {
+    removal = {team: team.team, round: state.round};
+    byId("host-remove-title").textContent = `Убрать команду «${team.nickname}»?`;
+    removeDialog.returnValue = "";
+    removeDialog.showModal();
+  });
   const wallet = element("div", "", "host-actions host-team-controls");
   wallet.append(
     control("+1 ОЗУ", "host-ram", {...data, delta: 1}, {hint: `Добавить 1 ОЗУ команде «${team.nickname}»`}),
     control("−1 ОЗУ", "host-ram", {...data, delta: -1}, {
       disabled: team.balance <= 0, hint: `Списать 1 ОЗУ у команды «${team.nickname}»`,
     }),
-    control(team.rewards.includes("post") ? "Пост зачтён" : "+1 за пост",
-      "host-award", {...data, source: "post"}, {disabled: team.rewards.includes("post")}),
-    control(team.rewards.includes("photo") ? "Фото зачтено" : "+1 за фото",
-      "host-award", {...data, source: "photo"}, {disabled: team.rewards.includes("photo")}),
   );
+  if (team.phase !== "setup") {
+    wallet.append(
+      control(team.rewards.includes("post") ? "Пост зачтён" : "+1 за пост",
+        "host-award", {...data, source: "post"}, {disabled: team.rewards.includes("post")}),
+      control(team.rewards.includes("photo") ? "Фото зачтено" : "+1 за фото",
+        "host-award", {...data, source: "photo"}, {disabled: team.rewards.includes("photo")}),
+    );
+  }
+  wallet.append(remove);
   item.append(wallet);
-  if (scenario) {
+  if (scenario && team.phase !== "setup") {
     const materials = element("div", "", "host-actions host-team-controls");
     materials.append(
       control("Открыть журнал", "host-scenario", {...data, material: "journal"}, {disabled: team.journal_steps >= 1}),
@@ -107,7 +122,7 @@ function teamEntry(team, scenario) {
 }
 
 function updatePhase() {
-  if (!state || mode.value === "preview") return;
+  if (!state) return;
   const remaining = Math.max(0, Math.ceil((state.break_until ?? 0) - Date.now() / 1000));
   const time = `${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, "0")}`;
   byId("host-phase").textContent = state.break_until ? `Перерыв · ${time}` : `День ${state.day} из 3`;
@@ -115,11 +130,8 @@ function updatePhase() {
 
 function render(updated) {
   state = updated;
-  const preview = mode.value === "preview";
-  const scenario = !preview && state.day === 2 && !state.break_until;
-  byId("host-session").textContent = `${preview ? "Прогон" : "Сессия"} №${state.round}`;
-  byId("host-days").hidden = preview;
-  reset.textContent = preview ? "Сбросить прогон" : "Сбросить игру";
+  const scenario = state.day === 2 && !state.break_until;
+  byId("host-session").textContent = `Основная сессия №${state.round}`;
   nextDay.hidden = !state.next_ready;
   nextDay.textContent = `Начать день ${state.day + 1} сейчас`;
   startBreak.hidden = !state.can_start_break;
@@ -133,12 +145,12 @@ function render(updated) {
   byId("teams-empty").hidden = Boolean(state.teams.length);
   byId("requests-empty").hidden = Boolean(state.pending.length);
   const progress = byId("host-progress");
-  progress.hidden = preview || state.day < 2;
+  progress.hidden = state.day < 2;
   const playing = state.teams.filter((team) => team.phase !== "setup");
   progress.textContent = `Версии зачтены у ${playing.filter((team) => team.version_accepted).length} из ${playing.length} команд.`;
   document.title = state.pending.length ? `(${state.pending.length}) Панель ведущего — Побег ИИ` : "Панель ведущего — Побег ИИ";
 
-  const nextSignature = JSON.stringify([mode.value, state.round, scenario, state.pending, state.teams]);
+  const nextSignature = JSON.stringify([state.round, scenario, state.pending, state.teams]);
   if (nextSignature === signature) return;
   signature = nextSignature;
   const focused = document.activeElement?.dataset.control;
@@ -162,10 +174,9 @@ async function request(action, data) {
     activeRequest.controller.abort();
   }
   const activeCode = code;
-  const activeMode = mode.value;
   const controller = new AbortController();
   const current = {controller, mutation: Boolean(data)};
-  const stillCurrent = () => activeRequest === current && code === activeCode && mode.value === activeMode;
+  const stillCurrent = () => activeRequest === current && code === activeCode;
   const timeout = setTimeout(() => controller.abort(), 8000);
   activeRequest = current;
   try {
@@ -174,9 +185,9 @@ async function request(action, data) {
     if (data) {
       options.method = "POST";
       options.headers["Content-Type"] = "application/json";
-      options.body = JSON.stringify({...data, round: state.round});
+      options.body = JSON.stringify({round: state.round, ...data});
     }
-    const response = await fetch(`/api/trader/${action}${activeMode === "preview" ? "?preview=1" : ""}`, options);
+    const response = await fetch(`/api/trader/${action}`, options);
     if (!stillCurrent()) return;
     if (response.status === 403) {
       logout();
@@ -197,6 +208,7 @@ async function request(action, data) {
       rewarded: "Команда получила планку ОЗУ.",
       already_rewarded: "Эта награда уже выдана.",
       ram_updated: data.delta > 0 ? "Команда получила планку ОЗУ." : "У команды списана планка ОЗУ.",
+      team_removed: "Команда убрана. Доступ к игре закрыт.",
       insufficient: "У команды закончились планки ОЗУ.",
       session_changed: "Сессия уже сменилась. Проверьте текущий список.",
       day_changed: "Игровой день уже сменился. Проверьте текущий этап.",
@@ -216,7 +228,6 @@ async function request(action, data) {
     clearTimeout(timeout);
     if (activeRequest === current) {
       activeRequest = undefined;
-      if (code && (code !== activeCode || mode.value !== activeMode)) request("host-state");
     }
   }
 }
@@ -233,15 +244,10 @@ byId("host-logout").addEventListener("click", () => {
   logout();
   show("");
 });
-mode.addEventListener("change", () => {
-  if (activeRequest && !activeRequest.mutation) {
-    activeRequest.controller.abort();
-    activeRequest = undefined;
-  }
-  state = undefined;
-  panel.hidden = reset.hidden = byId("host-session").hidden = true;
-  show("");
-  request("host-state");
+removeDialog.addEventListener("close", () => {
+  const target = removal;
+  removal = undefined;
+  if (target && removeDialog.returnValue === "remove") request("host-remove-team", target);
 });
 reset.addEventListener("click", () => {
   if (state && confirm("Начать новую сессию? Прогресс текущей сессии станет недоступен.")) request("host-reset", {});

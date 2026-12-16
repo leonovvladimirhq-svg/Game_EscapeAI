@@ -85,13 +85,18 @@ def roster(db, game, kind):
     frozen = frozen_roster(db, game, kind)
     if frozen is not None:
         return frozen, True
-    if kind == "photo" and test_team_count(game):
-        return frozen_roster(db, game, "post") or set(), False
     rows = db.execute("""
         SELECT token FROM trader_teams
         WHERE preview = ? AND round = ? AND started > 0 AND active = 1
     """, scope(game, kind)[:2])
-    return {row["token"] for row in rows}, False
+    active = {row["token"] for row in rows}
+    if kind == "photo" and test_team_count(game):
+        post_roster = frozen_roster(db, game, "post")
+        if not post_roster:
+            return set(), False
+        eligible = post_roster & (active | ballots(db, game, kind, post_roster).keys())
+        return eligible or active, False
+    return active, False
 
 
 def ballots(db, game, kind, tokens):

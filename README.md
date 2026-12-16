@@ -12,7 +12,7 @@
 py -3 .\prototip-interfeisa\app.py --port 8765 --open
 ```
 
-Для локальной панели ведущего, приватного прогона и живого диалога подготовь `.env.local` по [шаблону](.env.example). Для живого диалога нужен доступ к Cloud.ru Foundation Models, модель `Qwen/Qwen3.6-35B-A3B`. [Настройки локального запуска](prototip-interfeisa/README.md#локальные-настройки)
+Для локальной панели ведущего и живого диалога подготовь `.env.local` по [шаблону](.env.example). Для живого диалога нужен доступ к Cloud.ru Foundation Models, модель `Qwen/Qwen3.6-35B-A3B`. [Настройки локального запуска](prototip-interfeisa/README.md#локальные-настройки)
 
 ## Игра на ВМ
 

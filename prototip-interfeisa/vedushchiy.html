@@ -15,15 +15,7 @@
       <span class="brand-mark" aria-hidden="true"><i></i></span>
       <span>Побег <b>ИИ</b></span>
     </a>
-    <div id="host-toolbar" class="host-actions" hidden>
-      <label class="host-mode">Сессия
-        <select id="host-mode">
-          <option value="game">Основная игра</option>
-          <option value="preview">Проверка магазина</option>
-        </select>
-      </label>
-      <button type="button" id="host-logout">Выйти</button>
-    </div>
+    <button type="button" id="host-logout" hidden>Выйти</button>
   </header>
   <main class="host-page">
     <div class="host-heading">
@@ -78,5 +70,15 @@
       </div>
     </div>
   </main>
+  <dialog id="host-remove-dialog" aria-labelledby="host-remove-title" aria-describedby="host-remove-description">
+    <form method="dialog">
+      <h2 id="host-remove-title"></h2>
+      <p id="host-remove-description">Доступ команды к текущей игре будет закрыт. Участники вернутся на приветствие.</p>
+      <div class="host-actions">
+        <button type="submit" value="cancel" autofocus>Нет, оставить</button>
+        <button type="submit" value="remove" class="host-danger">Да, убрать</button>
+      </div>
+    </form>
+  </dialog>
 </body>
 </html>

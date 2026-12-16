@@ -462,7 +462,10 @@ def serve(handler, *, post=False):
     if current["number"] != game["number"]:
         handler.send_error(409)
         return
-    version_accepted = bool(current_team and current_team["version_accepted"])
+    if not current_team:
+        handler.send_error(403)
+        return
+    version_accepted = bool(current_team["version_accepted"])
     if version_accepted:
         add_motive_opening(transcript)
     if closed or current["day"] == 3:
