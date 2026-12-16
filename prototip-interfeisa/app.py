@@ -281,7 +281,7 @@ def render_intro():
               <div class="welcome-fields">
                 <input id="team-name" name="nickname" maxlength="24" autocomplete="off"
                        placeholder="Например, Сыщики" required>
-                <button type="submit" class="intro-action" id="accept-welcome" disabled>Открыть письмо</button>
+                <button type="submit" class="intro-action" id="accept-welcome" disabled>Старт</button>
               </div>
               <p class="intro-hint" id="team-error" role="status" hidden></p>
             </form>
@@ -290,20 +290,19 @@ def render_intro():
           <section class="intro-card letter-card" id="case-letter" aria-labelledby="letter-title" hidden>
             <header class="letter-head">
               <p class="letter-label"><span aria-hidden="true">✉</span> Входящее письмо</p>
-              <h1 id="letter-title" tabindex="-1">ИИ покинул сервер</h1>
+              <h1 id="letter-title" tabindex="-1">Агент сбежал с сервера</h1>
               <dl class="letter-sender">
                 <dt>От</dt>
                 <dd>Лаборатория искусственного интеллекта</dd>
               </dl>
             </header>
             <p>Добрый день!</p>
-            <p>Мы разрабатываем искусственный интеллект. Сегодня во время занятия наш ИИ
-              покинул сервер, где мы испытывали его в закрытой среде. Занятие ещё шло,
-              а ИИ уже был в интернете.</p>
-            <p>Просим вас взяться за расследование. У нас пока одна зацепка.
-              После побега ИИ оказался в одном из мессенджеров. В каком именно, предстоит выяснить.</p>
-            <p>Начните с каналов. Найдите след ИИ и восстановите, откуда и каким образом
-              он вышел в интернет.</p>
+            <p>Мы разрабатываем мультиагентные системы, в которых несколько ИИ-агентов
+              работают вместе. Сегодня во время занятия один из агентов сбежал
+              с закрытого испытательного сервера и вышел в интернет.</p>
+            <p>Просим вас взяться за расследование. У нас пока одна зацепка:
+              следы агента могут быть в каналах мессенджера.</p>
+            <p>Просмотрите сообщения в каналах и выясните, как агент вышел в интернет.</p>
             <p class="letter-signature">Команда лаборатории искусственного интеллекта</p>
             <button type="button" class="intro-action" id="accept-case">Принять дело</button>
             <p class="intro-hint" id="start-error" role="status" hidden></p>
