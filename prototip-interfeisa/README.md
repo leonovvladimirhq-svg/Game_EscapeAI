@@ -87,10 +87,20 @@ py -3 .\prototip-interfeisa\app.py --open
 - [Caddyfile](deploy/Caddyfile) устанавливается в `/etc/caddy/Caddyfile`. После правок проверь конфигурацию командой `caddy validate --config /etc/caddy/Caddyfile` и перечитай её командой `systemctl reload caddy`.
 - На сервере в `/opt/game-escape-ai` используются файлы рабочего стола, мессенджера, магазина и панели `vedushchiy.html`, `vedushchiy.js` и `vedushchiy.css`. После обновления файлов и службы из нужного коммита выполни `systemctl daemon-reload` и перезапусти службу. Параметр `StateDirectory` создаёт доступный службе каталог для баз голосования, команд, чата и магазина.
 - Для переноса приложения на сервер бери целиком содержимое `prototip-interfeisa/` из нужного коммита. Это сохраняет зависимости между Python-модулями, JS, JSON, промптом и папкой `photos/`.
-- SSH на текущей ВМ используется с административной учётной записью `root@135.136.178.177` и отдельным ключом доступа. SQLite на ВМ доступна по пути `/var/lib/game-escape-ai/trader.sqlite3`. Серверные настройки находятся в `/etc/game-escape-ai/`. Состояние сессий и коды передаются отдельно от исходников.
+- SQLite на ВМ доступна по пути `/var/lib/game-escape-ai/trader.sqlite3`. Серверные настройки находятся в `/etc/game-escape-ai/`. Состояние сессий и коды передаются отдельно от исходников.
 - Старые пробные покупки по одной планке хранятся в базе как история, доступный остаток пересчитывается по настоящим покупкам. Имена команд, уже полученные планки и прогресс голосования сохраняются при выкладке.
 
-Управление и просмотр журнала выполняются после входа на сервер по SSH.
+### Вход по SSH с основного ПК
+
+С основного Windows-компьютера вход под `root` проверен с ключом `firstbyte_vm`. В PowerShell выполни:
+
+```powershell
+ssh -i "$env:USERPROFILE\.ssh\firstbyte_vm" -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$env:USERPROFILE\.ssh\firstbyte_known_hosts" root@135.136.178.177
+```
+
+`firstbyte_known_hosts` содержит сохранённый ключ сервера для проверки его подлинности. При проверке ключ `firstbyte_hse_ed25519` получил `Permission denied (publickey,password)`.
+
+После входа можно проверить службы и посмотреть их журнал.
 
 ```sh
 systemctl status game-escape-ai caddy --no-pager
