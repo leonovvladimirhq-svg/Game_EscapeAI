@@ -156,6 +156,12 @@ WINDOWS = (
           <p class="journal-access-status" role="status">Копия закрыта. Доступ можно обсудить с агентом.</p>
           <button class="journal-contact" type="button">Открыть связь с агентом</button>
           <button class="journal-retry" type="button" hidden>Повторить загрузку</button>
+          <div class="journal-views" role="group" aria-label="Вид журнала" hidden>
+            <button type="button" data-journal-view="full" aria-pressed="false">Полный журнал</button>
+            <button type="button" data-journal-view="episode" aria-pressed="false" hidden>Выборка</button>
+            <a class="journal-download" download hidden>Скачать Markdown</a>
+          </div>
+          <div class="journal-content"></div>
         </section>
         """,
         initially_open=True,

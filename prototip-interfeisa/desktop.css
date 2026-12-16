@@ -400,6 +400,20 @@ button { color: inherit; cursor: pointer; }
   resize: vertical;
 }
 .agent-form button { justify-self: start; }
+.agent-form button[data-pending] { display: inline-flex; align-items: center; gap: .55rem; opacity: 1; cursor: wait; }
+.agent-form button[data-pending]::before {
+  content: "";
+  width: .9em;
+  height: .9em;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: agent-wait .8s linear infinite;
+}
+@keyframes agent-wait { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) {
+  .agent-form button[data-pending]::before { animation: none; }
+}
 .agent-version { margin-top: 1rem; border-top: 1px solid var(--line); padding-top: .75rem; }
 .agent-version summary { color: var(--amber); font-weight: 650; cursor: pointer; }
 .agent-version p { margin: 0; color: var(--muted); font-size: .85rem; }
@@ -489,6 +503,9 @@ button { color: inherit; cursor: pointer; }
 .action-journal h3, .action-journal p { margin: 0 0 10px; }
 .action-journal h3, .journal-fragments summary { color: var(--amber); }
 .action-journal p { color: var(--muted); }
+.journal-views { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-bottom: .75rem; }
+.journal-views button[aria-pressed="true"] { background: #1d3e43; border-color: var(--mint); }
+.journal-download { color: var(--mint); }
 .journal-fragments {
   margin-bottom: 14px;
   padding: 9px 11px;

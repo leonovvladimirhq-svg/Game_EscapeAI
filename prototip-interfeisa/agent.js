@@ -12,11 +12,13 @@
   const version = document.querySelector("#escape-version");
   const references = document.querySelector("#version-references");
   const versionButton = versionForm.querySelector("button");
+  const sendLabel = button.textContent;
+  const versionLabel = versionButton.textContent;
   const nextButton = document.querySelector("#agent-next-day");
   const journalButton = document.querySelector("#agent-open-journal");
   let endpoint = "/api/agent";
   let previewQuery = "";
-  let journalUnlocked = false;
+  let journalSteps = 0;
   let closed = false;
   let day = 0;
   let phase;
@@ -51,17 +53,17 @@
   }
 
   function applyConversation(data) {
-    if (data.journalUnlocked && !journalUnlocked) {
-      journalUnlocked = true;
-      journalButton.hidden = false;
-      window.dispatchEvent(new CustomEvent("gameai:journal-unlocked", {detail: previewQuery}));
-    }
     if (data.day < (phase?.day || day) || (data.day === day && closed && !data.closed)
         || (data.day === phase?.day && phase.closed && !data.closed)) return;
+    if (data.journalSteps > journalSteps) {
+      journalSteps = data.journalSteps;
+      journalButton.hidden = false;
+      window.dispatchEvent(new CustomEvent("gameai:journal-progress", {detail: {query: previewQuery, steps: journalSteps}}));
+    }
     day = data.day;
     closed = data.closed;
     form.hidden = closed;
-    versionPanel.hidden = day !== 2 || closed || !journalUnlocked;
+    versionPanel.hidden = day !== 2 || closed || !data.journalUnlocked;
     if (day === 3) input.placeholder = "Например, что помогло бы проверить расход ресурсов?";
     showMessages(data.messages);
     showStatus(closed
@@ -97,8 +99,12 @@
 
   async function send(payload, focusTarget) {
     if (!payload.question || sending || closed) return;
-    sending = button.disabled = versionButton.disabled = true;
-    showStatus(payload.action === "verdict" ? "Агент сверяет версию с уликами…" : "Агент отвечает…");
+    const activeButton = payload.action === "verdict" ? versionButton : button;
+    const pendingLabel = payload.action === "verdict" ? "Агент сверяет версию…" : "Ждём ответ агента…";
+    sending = button.disabled = versionButton.disabled = input.readOnly = version.readOnly = references.readOnly = true;
+    activeButton.dataset.pending = "";
+    activeButton.textContent = pendingLabel;
+    showStatus(pendingLabel);
     try {
       const response = await exchange({
         method: "POST",
@@ -111,7 +117,10 @@
     } catch {
       showStatus("Связь прервалась. Отправь вопрос ещё раз.");
     } finally {
-      sending = button.disabled = versionButton.disabled = false;
+      sending = button.disabled = versionButton.disabled = input.readOnly = version.readOnly = references.readOnly = false;
+      delete activeButton.dataset.pending;
+      button.textContent = sendLabel;
+      versionButton.textContent = versionLabel;
       if (!closed) focusTarget.focus({preventScroll: true});
     }
   }

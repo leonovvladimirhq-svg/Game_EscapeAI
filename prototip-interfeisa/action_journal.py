@@ -10,6 +10,8 @@ import trader
 
 
 API = "/api/action-journal"
+FULL_STEP = 1
+EPISODE_STEP = 2
 REQUIRED_STEPS = 3
 SOURCES = {
     "Л": "Занятие",
@@ -18,26 +20,30 @@ SOURCES = {
     "С": "Система",
     "А": "Агент",
 }
+SOURCE_CODES = {label: code for code, label in SOURCES.items()}
+EPISODE_START = "09:51:00"
+EPISODE_END = "09:55:54"
+EPISODE_REFS = {"Ф-04", "Ф-07", "Ф-09", "Ф-12", "Ф-16"}
+TEACHER_TIMING = (
+    "Запрос появился около 09:53. В 09:54 я нажал кнопку и увидел сообщение о выдаче доступа. "
+    "Возьмите несколько минут вокруг этого момента, чтобы сверить, что было до клика и сразу после него."
+)
 
 
 def load_records():
-    log, fragments = Path(__file__).with_name("journal-log.txt").read_text(
-        encoding="utf-8"
-    ).strip().split("\n---\n")
-    records = []
-    for line in log.splitlines():
-        if "|" not in line:
-            minute, seconds = line, 0
-            continue
-        code, note = line.split("|")
-        records.append((f"{minute}:{seconds:02d}", code, note))
-        seconds += 6
-    scraps = [line.split("|") for line in fragments.splitlines()]
-    return records, scraps
+    markdown = Path(__file__).with_name("journal-log.md").read_text(encoding="utf-8")
+    log, fragments = markdown.split("\n## Фрагменты из резервных копий\n")
+    records = [tuple(line[2:-2].split(" | ")) for line in log.splitlines()
+               if re.match(r"\| \d\d:\d\d:\d\d \|", line)]
+    scraps = [tuple(line[2:-2].split(" | ")) for line in fragments.splitlines()
+              if line.startswith("| Ф-")]
+    return markdown.encode(), records, scraps
 
 
-RECORDS, FRAGMENTS = load_records()
-EVIDENCE = {stamp: f"{SOURCES[code]} · {note}" for stamp, code, note in RECORDS}
+FULL_MARKDOWN, RECORDS, FRAGMENTS = load_records()
+EPISODE_RECORDS = [row for row in RECORDS if EPISODE_START <= row[0] <= EPISODE_END]
+EPISODE_FRAGMENTS = [row for row in FRAGMENTS if row[0] in EPISODE_REFS]
+EVIDENCE = {stamp: f"{source} · {note}" for stamp, source, note in RECORDS if stamp >= "09:40:00"}
 EVIDENCE.update({ref: f"{source} · {note}" for ref, source, note in FRAGMENTS})
 PROFILE_REFS = {"Ф-04", "Ф-07", "Ф-09", "Ф-12"}
 ACTION_REFS = {"Ф-16", "09:54:06", "09:54:12", "09:54:30", "09:54:36", "09:55:00", "09:55:12", "09:55:18"}
@@ -52,21 +58,30 @@ def cited_evidence(value):
     return {ref: EVIDENCE[ref] for ref in refs}, ""
 
 
-def render():
+def render(records, fragments, title, *, teacher_hint=False):
     rows = []
-    for stamp, code, note in RECORDS:
+    for stamp, source, note in records:
         missing = ' data-missing' if "[утрачено" in note else ""
         rows.append(
-            f'<tr data-source="{code}"{missing}><td>{stamp}</td>'
-            f'<td>{SOURCES[code]}</td><td>{escape(note)}</td></tr>'
+            f'<tr data-source="{SOURCE_CODES[source]}"{missing}><td>{stamp}</td>'
+            f'<td>{source}</td><td>{escape(note)}</td></tr>'
         )
     scraps = []
-    for ref, source, note in FRAGMENTS:
+    for ref, source, note in fragments:
         scraps.append(f"<li><b>{escape(ref)}</b> · {escape(source)}<p>{escape(note)}</p></li>")
     filters = "".join(f'<option value="{code}">{label}</option>' for code, label in SOURCES.items())
+    teacher = ""
+    if teacher_hint:
+        teacher = f"""
+        <details class="journal-fragments">
+          <summary>Спросить преподавателя о времени запроса</summary>
+          <p>«{escape(TEACHER_TIMING)}»</p>
+        </details>
+        """
     return f"""
-        <h3>Журнал действий Контура</h3>
+        <h3>{title}</h3>
         <p>Часть полей основной выгрузки повреждена. Сверяйте время, номер запроса и метки Ф в резервных копиях.</p>
+        {teacher}
         <details class="journal-fragments">
           <summary>Фрагменты из резервных копий ({len(scraps)})</summary>
           <ul>{''.join(scraps)}</ul>
@@ -86,7 +101,18 @@ def render():
     """.encode()
 
 
-CONTENT = render()
+def render_episode_markdown():
+    lines = ["# Журнал действий Контура · 09:51–09:55", "", "## Записи", "",
+             "| Время | Источник | Запись |", "| --- | --- | --- |"]
+    lines.extend("| " + " | ".join(row) + " |" for row in EPISODE_RECORDS)
+    lines.extend(["", "## Фрагменты из резервных копий", "", "| Метка | Источник | Запись |", "| --- | --- | --- |"])
+    lines.extend("| " + " | ".join(row) + " |" for row in EPISODE_FRAGMENTS)
+    return ("\n".join(lines) + "\n").encode()
+
+
+FULL_CONTENT = render(RECORDS, FRAGMENTS, "Полный журнал Контура", teacher_hint=True)
+EPISODE_CONTENT = render(EPISODE_RECORDS, EPISODE_FRAGMENTS, "Выборка за 09:51–09:55")
+EPISODE_MARKDOWN = render_episode_markdown()
 
 
 def initialize(db):
@@ -122,8 +148,19 @@ def serve(handler, query, send_body):
     with closing(trader.connect()) as db:
         game = trader.game_round(db, preview)
         team = trader.select_team(db, trader.team_cookie(handler, preview)[2], game)
-        if (game["day"] < 2 or not team or not team["started"]
-                or progress(db, team["token"]) < REQUIRED_STEPS):
+        if game["day"] < 2 or not team or not team["started"]:
             handler.send_error(403)
             return
-    handler.send_resource(CONTENT, "text/html", send_body)
+        steps = progress(db, team["token"])
+    view = query.get("view", ["episode" if steps >= EPISODE_STEP else "full"])[0]
+    if view not in ("full", "episode"):
+        handler.send_error(400)
+        return
+    episode = view == "episode"
+    if steps < (EPISODE_STEP if episode else FULL_STEP):
+        handler.send_error(403)
+        return
+    if query.get("format") == ["md"]:
+        handler.send_resource(EPISODE_MARKDOWN if episode else FULL_MARKDOWN, "text/markdown", send_body)
+    else:
+        handler.send_resource(EPISODE_CONTENT if episode else FULL_CONTENT, "text/html", send_body)
