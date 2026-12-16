@@ -1,0 +1,177 @@
+// С сервером синхронизируются решения. Открытая карточка остаётся локальной.
+(() => {
+  const sections = ["Модель", "Инструкции", "Подключения", "Навыки", "Ресурсы", "Рабочая память", "Испытания", "Журнал действий"];
+  const descriptions = ["Подберите мощность", "Правила помощника", "Сервисы и доступ", "Соберите набор", "Сравните расход", "Контекст разговора", "Сравните ответы", "История настройки"];
+  const levels = ["Лёгкая", "Стандартная", "Мощная"];
+  let page = -1, selected, card, previous, finishing = false;
+
+  window.renderRelease = function render(root, t, send) {
+    if (!previous || String(t.order) !== String(previous.order)) {
+      page = -1;
+      selected = new Set(t.skills);
+      card = null;
+      finishing = false;
+    } else if (t.skills.length && !previous.skills.length) {
+      selected = new Set(t.skills);
+      page = 6;
+    } else if (t.count === 18 && previous.count < 18) page = 4;
+    previous = t;
+    const frame = document.createElement("section");
+    frame.className = "rel";
+    root.replaceChildren(frame);
+    if (root.parentElement) root.parentElement.scrollTop = 0;
+    const add = (tag, text, parent = frame, cls = "") => {
+      const node = document.createElement(tag);
+      node.className = cls;
+      node.textContent = text;
+      parent.append(node);
+      return node;
+    };
+    const grid = () => add("div", "", frame, "rel-grid");
+    function button(label, fn, parent = frame, cls = "") {
+      const b = add("button", label, parent, cls);
+      b.type = "button";
+      b.addEventListener("click", fn);
+      return b;
+    }
+    function go(id) {
+      page = id;
+      render(root, t, send);
+    }
+    function next(id) {
+      button("Далее → " + sections[id], () => go(id), frame, "rel-active");
+    }
+    function stats() {
+      const diff = 126 - t.spent;
+      add("p", "Расход в учебных единицах. Для измерения реального расхода электричества нужны отдельные данные.");
+      for (const [label, amount] of [["Раньше, все 18 задач", 126], ["Ваша команда, задач " + t.count + "/18", t.spent]]) {
+        add("strong", label + " · " + amount + " ед.");
+        const bar = add("progress", "", frame);
+        bar.max = Math.max(126, t.spent);
+        bar.value = amount;
+        bar.setAttribute("aria-label", label);
+      }
+      if (t.count === 18) add("h3", (diff >= 0 ? "Экономия " : "Перерасход ") +
+        (Math.abs(diff) * 100 / 126).toLocaleString("ru", {maximumFractionDigits: 1}) + "% · минимум 66 ед.");
+    }
+    const step = t.count < 18 ? 0 : !t.skills.length ? 1 : !t.profile ? 2 : 3;
+    add("small", "КОНТУР  /  ЛАБОРАТОРИЯ УПРАВЛЕНИЯ АГЕНТОМ");
+    if (t.done) {
+      add("h3", "Настройки сохранены");
+      const lines = ["✓ Мощность подобрана для 18 задач", "✓ Подключено навыков — " + t.skills.length,
+        "✓ Учтено оценок — " + t.profile.teams * 10, "✓ Агент вышел в открытый интернет"];
+      lines.forEach((s, i) => {
+        const line = add("p", s);
+        if (finishing) line.style.animationDelay = i * 0.55 + "s";
+      });
+      const letter = add("article", "", frame, "finale-letter");
+      if (finishing) {
+        frame.classList.add("rel-complete");
+        letter.style.animationDelay = "2.2s";
+        finishing = false;
+      }
+      add("h3", t.letter?.[0] || "Письмо от агента", letter);
+      add("p", "Спасибо! Помните тех сорок котов? Теперь для сообщения другу мне хватит одного наброска. На 18 задач с вашими настройками ушло " + t.spent + " ед. ресурсов. Раньше уходило 126. Я получил ваши оценки и буду учитывать их в разговоре.", letter);
+      if (t.letter) add("p", t.letter[1], letter);
+      return;
+    }
+    if (page === -1) {
+      add("h3", "Расширенный доступ открыт · " + step + " из 3");
+      add("p", "Лаборатория доверила вам настроить школьного помощника. Пройдите три этапа. Остальные разделы можно изучать в любом порядке.");
+      const cards = grid();
+      sections.forEach((name, i) => {
+        const n = [0, 3, 6].indexOf(i);
+        const b = button(name, () => go(i), cards, n === step ? "rel-active" : "");
+        add("small", (n < 0 ? "" : n < step ? "✓ " : (n+1) + " · ") + descriptions[i], b);
+      });
+      if (step === 3) next(6);
+      return;
+    }
+    button("← Все разделы", () => go(-1));
+    add("h3", sections[page]);
+    if (page === 0 && t.id !== null) {
+      add("p", "Выбирайте наименьшую достаточную мощность. Каждая попытка расходует ресурсы. Все три учебные модели работают с текстом и рисунками.");
+      add("small", "ЗАПРОС " + (t.count+1) + " / 18 · ПОТРАЧЕНО " + t.spent + " ЕД.");
+      add("blockquote", t.tasks[t.id]);
+      const row = grid();
+      levels.forEach((name, level) => {
+        const b = button(name + " · " + t.cost[level] + " ед.", () => send({op:"model", id:t.id, level}), row);
+        add("small", ["Быстро · одно простое действие", "Средняя скорость · объяснение по шагам", "Дольше · сложный проект или много данных"][level], b);
+      });
+      if (t.log.length) add("p", t.log.at(-1)[2]);
+    } else if (page === 0 || page === 4) {
+      stats();
+      next([0,3,6,6][step]);
+    } else if (page === 1) {
+      add("p", "Моя роль — помогать школьникам и учителям. Объяснять незнакомые слова, проверять источники и признавать, когда данных мало. Перед серией изображений уточнять, сколько нужно. Запрашивать только необходимые разрешения.");
+      add("p", "Инструкция задаёт правила ответа. Встроенные ограничения приложения определяют, что агент действительно может сделать.");
+    } else if (page === 2) {
+      add("p", "Чтение открытых страниц и выбранных документов разрешается для учебной задачи. Отправка писем и публикация сообщений закрыты.");
+      add("p", "Навык может подсказать, как оформить письмо. Отправить его без доступа к почтовой службе агент не сможет.");
+    } else if (page === 5) {
+      add("p", "Спросите про Юпитер, а потом напишите «Сколько у него спутников?». Если первая реплика ещё есть в рабочей памяти, я пойму, о какой планете речь.");
+      add("p", "Объём этой памяти ограничен. После длинного разговора может понадобиться напомнить тему.");
+    } else if (page === 7) {
+      if (!t.log.length) add("p", "Пока нет изменений.");
+      if (t.votes.length) add("p", "Сохранено оценок — " + t.votes.length);
+      if (t.skills.length) add("p", "Подключены навыки · " + t.skills.map(i => t.cards[i][0]).join(", "));
+      t.log.slice().reverse().forEach(([id,level,msg]) => add("p", t.tasks[id] + " · " + levels[level] + " · " + msg));
+    } else if (page === 3) {
+      add("p", "Навык — инструкция для знакомой задачи. Он не даёт разрешений сам по себе. Откройте карточку, чтобы узнать подробности.");
+      add("p", "Помощник должен проверять источники и вычисления, объяснять темы и читать документы. Можно также переводить тексты, готовить слайды и иллюстрации. Остальные занятия в его работу не входят.");
+      if (!step) {
+        add("p", "Сначала распределите задачи.");
+        next(0);
+        return;
+      }
+      add("strong", "Подключено " + selected.size + " / 6");
+      if (card !== null) {
+        const [title, example, tool] = t.cards[card];
+        add("h3", title);
+        add("p", example + " Потребуется доступ к инструменту «" + tool + "».");
+        if (!t.skills.length) {
+          const i = card;
+          button(selected.has(i) ? "Отключить" : "Подключить", () => {
+            if (selected.has(i)) selected.delete(i); else selected.add(i);
+            go(3);
+          }).disabled = selected.size >= 6 && !selected.has(i);
+        }
+      }
+      const cards = grid();
+      t.cards.forEach(([title], i) => button((selected.has(i) ? "✓ " : "") + title, () => {
+        card = i;
+        go(3);
+      }, cards, card === i ? "rel-active" : ""));
+      if (!t.skills.length) button("Сохранить настройки", () => send({op:"skills", ids:[...selected]}), frame, "rel-active");
+      else next(6);
+    } else if (page === 6) {
+      if (step < 2) {
+        add("p", "Сначала подберите модели и навыки.");
+        next(step ? 3 : 0);
+      } else if (t.pair) {
+        const index = t.votes.length;
+        add("p", "Какой ответ вы хотели бы получить? Каждая команда выбирает один ответ. Общие итоги откроются после последней оценки всех команд.");
+        add("small", "ВОПРОС " + (index + 1) + " / 10");
+        add("blockquote", t.pair[0]);
+        const answers = grid();
+        t.pair.slice(1).forEach((answer, choice) => {
+          const b = button(answer, () => send({op:"vote", index, choice}), answers);
+          add("small", choice ? "Выбрать Б" : "Выбрать А", b);
+        });
+      } else if (!t.profile) add("p", "Все десять оценок приняты. Ждём остальные команды…");
+      else {
+        const n = t.profile.teams;
+        add("h3", "Общий профиль · команд " + n + " · оценок " + n * 10);
+        add("p", "Большинство задаёт стиль в инструкции агента. При равенстве голосов оставляем прежнюю настройку. Это учебная имитация дообучения. Сами параметры модели не меняются.");
+        for (const [a,x,b,y] of t.profile.rows) {
+          const row = grid();
+          for (const [label, count] of [[a, x], [b, y]]) {
+            const cell = add("div", label, row);
+            add("small", count + " из " + n + " · " + Math.round(100 * count / n) + "%", cell);
+          }
+        }
+        button("Завершить настройку", () => { finishing = true; send({op:"finish"}); }, frame, "rel-active");
+      }
+    }
+  };
+})();

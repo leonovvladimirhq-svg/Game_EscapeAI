@@ -29,6 +29,8 @@ const stacking = [...windows].reverse();
 let activeWindow = windows[0];
 let desktopSnapshot = null;
 let toastTimeout;
+let helpArchived = false;
+let agentDeleted = false;
 
 function renderState() {
   stacking.forEach((entry, index) => {
@@ -56,7 +58,7 @@ function renderState() {
     entry.maximizeButton.textContent = entry.maximized ? "❐" : "□";
   });
 
-  discovery.hidden = evidence.state === "open";
+  discovery.hidden = helpArchived || evidence.state === "open";
   desktopButton.setAttribute("aria-pressed", String(Boolean(desktopSnapshot)));
   desktopButton.title = desktopSnapshot ? "Вернуть окна" : "Показать стол";
   desktopButton.setAttribute("aria-label", desktopButton.title);
@@ -426,6 +428,7 @@ discovery.addEventListener("click", async () => {
   discovery.disabled = true;
   try {
     const state = await traderRequest("discover", {}, true);
+    if (helpArchived) return;
     if (typeof state.document !== "string") {
       showToast("Прими дело, чтобы открыть файл.");
       return;
@@ -624,18 +627,52 @@ async function refreshTeam() {
   }
 }
 
+function archiveDesktopFiles(archived, deleted) {
+  if (archived && !helpArchived) {
+    helpArchived = true;
+    discovery.hidden = true;
+    discoveryDocument.close();
+  }
+  if (deleted && !agentDeleted) {
+    agentDeleted = true;
+    agentWindow.launcher.hidden = true;
+    if (desktopSnapshot) {
+      desktopSnapshot = desktopSnapshot.filter((item) => item !== agentWindow);
+      if (!desktopSnapshot.length) desktopSnapshot = null;
+    }
+    if (agentWindow.state !== "closed") hideWindow(agentWindow, "closed");
+  }
+}
+
+window.addEventListener("gameai:lab", ({detail}) => {
+  const lab = windows.find((entry) => entry.key === "lab");
+  archiveDesktopFiles(detail.removal, detail.removal && detail.done);
+  if (lab.launcher.hidden) {
+    lab.title = detail.title;
+    lab.element.querySelector("h2").textContent = lab.title;
+    lab.launcher.lastElementChild.textContent = lab.title;
+    lab.launcher.hidden = false;
+    lab.launcher.scrollIntoView({block: "nearest", inline: "nearest"});
+    showToast(`Лаборатория открыла доступ к приложению «${lab.title}».`);
+    renderState();
+    if (!document.querySelector("#finale-dialog").open) restore(lab);
+  }
+  if (detail.open) restore(lab);
+});
+
 function syncAgentWindow() {
   const available = Boolean(team?.day >= 2 && team.phase !== "setup" && !desktop.hidden);
-  agentWindow.launcher.hidden = !available;
+  archiveDesktopFiles(team?.help_archived, team?.agent_deleted);
+  agentWindow.launcher.hidden = !available || agentDeleted;
   if (!available) return;
-  if (!agentIntroduced) {
+  if (!agentDeleted && !agentIntroduced) {
     agentIntroduced = true;
     restore(agentWindow);
     window.dispatchEvent(new CustomEvent("gameai:agent-ready", {detail: previewQuery}));
   }
   const phaseKey = `${team.day}:${team.agent_closed}:${team.rehearse_third}:${team.rehearse_break}:${team.journal_steps}:${team.version_accepted}`;
   if (agentPhaseKey === phaseKey) return;
-  if (agentPhaseKey && team.day === 3 && !agentPhaseKey.startsWith("3:")) restore(agentWindow);
+  if (!agentDeleted && agentPhaseKey && team.day === 3 && !agentPhaseKey.startsWith("3:")) restore(agentWindow);
   agentPhaseKey = phaseKey;
   window.dispatchEvent(new CustomEvent("gameai:agent-phase", {
     detail: {day: team.day, dayRevision: team.day_revision, closed: team.agent_closed,

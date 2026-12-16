@@ -318,6 +318,10 @@ def apply_action(db, team, game, action, data):
             return "wrong_age"
         return award(db, token, "age")
     if action == "discover":
+        if game["day"] == 3:
+            import finale
+            if finale.removal_flags(db, game, token):
+                return "closed"
         if reward_claim(db, game, "desktop"):
             return "read"
         return award(db, token, "desktop")
@@ -421,6 +425,7 @@ def deactivate_team(db, game, token):
 
 
 def host_view(db, game, action, data):
+    import finale
     import action_journal
 
     preview, number, day = game["preview"], game["number"], game["day"]
@@ -541,6 +546,7 @@ def host_view(db, game, action, data):
         "can_end_investigation": not preview and game["day"] == 2 and not game["day_ended"],
         "pending": [{**dict(row), "title": PRODUCTS[row["product"]][0]} for row in pending],
         "teams": team_states,
+        "finale": finale.host_progress(db, game) if game["day"] == 3 else None,
     }
 
 
@@ -572,6 +578,7 @@ def chat_view(db, team, post, data):
 
 
 def view(db, team, game, result):
+    import finale
     import action_journal
 
     state = {"result": result, "round": game["number"], "team": None, "events": []}
@@ -590,6 +597,7 @@ def view(db, team, game, result):
         for row in events
     ]
     state["team"] = {
+        **(finale.removal_flags(db, game, team["token"]) if game["day"] == 3 else {}),
         "nickname": team["nickname"], "phase": current_phase, "remaining": remaining,
         "rewards": rewards, "purchased": [row["product"] for row in purchased], "balance": balance,
         "day": game["day"], "age_claimed": bool(winner),

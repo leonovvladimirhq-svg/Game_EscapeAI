@@ -45,6 +45,7 @@ function logout() {
   connectionLost = false;
   authenticated(false);
   teams.replaceChildren();
+  byId("host-finale").replaceChildren();
   requests.replaceChildren();
   document.title = "Панель ведущего — Побег ИИ";
   input.focus();
@@ -132,6 +133,26 @@ function updatePhase() {
   byId("host-phase").textContent = state.break_until ? `Перерыв · ${time}` : `День ${state.day} из 3`;
 }
 
+function renderFinale(finale) {
+  const holder = byId("host-finale");
+  holder.hidden = !finale;
+  holder.replaceChildren();
+  if (!finale) return;
+  const removal = finale.winner === "delete";
+  const table = element("table", "");
+  table.createCaption().textContent = removal ? "Управление сервером" : "Системные настройки агента";
+  const row = table.createTHead().insertRow();
+  const stages = removal ? ["Сервер", "Файлы", "Процессы"] : ["Модели", "Навыки", "Ответы"];
+  for (const title of ["Команда", ...stages]) row.append(element("th", title));
+  const body = table.createTBody();
+  for (const entry of finale.teams) {
+    const line = body.insertRow();
+    line.append(element("th", entry.name));
+    for (const stage of entry.steps) line.insertCell().textContent = stage;
+  }
+  holder.append(table);
+}
+
 function render(updated) {
   state = updated;
   const scenario = state.day === 2 && !state.break_until;
@@ -147,13 +168,14 @@ function render(updated) {
   byId("teams-empty").hidden = Boolean(state.teams.length);
   byId("requests-empty").hidden = Boolean(state.pending.length);
   const progress = byId("host-progress");
-  progress.hidden = state.day < 2;
+  progress.hidden = state.day !== 2;
   const playing = state.teams.filter((team) => team.phase !== "setup");
   progress.textContent = `Версии зачтены у ${playing.filter((team) => team.version_accepted).length} из ${playing.length} команд.`;
   document.title = state.pending.length ? `(${state.pending.length}) Панель ведущего — Побег ИИ` : "Панель ведущего — Побег ИИ";
 
-  const nextSignature = JSON.stringify([state.round, scenario, state.pending, state.teams]);
+  const nextSignature = JSON.stringify([state.round, scenario, state.pending, state.teams, state.finale]);
   if (nextSignature === signature) return;
+  renderFinale(state.finale);
   signature = nextSignature;
   const focused = document.activeElement?.dataset.control;
   requests.replaceChildren(...state.pending.map((item) => {

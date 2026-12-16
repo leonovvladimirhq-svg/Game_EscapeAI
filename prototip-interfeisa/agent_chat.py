@@ -351,13 +351,21 @@ def reserve_turn(db, token, question, *, verdict=False, day=2):
 
 
 def channel_closed(db, game):
-    return finale.resolved(db, game) if game["day"] == 3 else trader.agent_channel_closed(game)
+    if game["day"] != 3:
+        return trader.agent_channel_closed(game)
+    vote = finale.election(db, game)
+    return bool(vote and vote["winner"] == "delete")
 
 
 def complete_turn(turn, team, game, question, steps, history, *, verdict):
     locked = steps < action_journal.REQUIRED_STEPS
     if game["day"] == 3:
-        met, answer = False, request_reply(DISCUSSION_PROMPT, history, question)
+        prompt = DISCUSSION_PROMPT
+        with closing(trader.connect()) as db:
+            vote = finale.election(db, game)
+            if vote and vote["profile"]:
+                prompt += "\n" + json.loads(vote["profile"])["instruction"]
+        met, answer = False, request_reply(prompt, history, question)
     elif verdict:
         met, answer = evaluate_version(question)
     else:
@@ -376,7 +384,7 @@ def complete_turn(turn, team, game, question, steps, history, *, verdict):
         elif verdict and met:
             db.execute("UPDATE trader_teams SET version_accepted = 1 WHERE token = ?", (team["token"],))
             result = "verified"
-        elif locked and met and action_journal.progress(db, team["token"]) == steps:
+        elif game["day"] == 2 and locked and met and action_journal.progress(db, team["token"]) == steps:
             # A replay cannot advance a second step.
             normalized = " ".join(re.findall(r"\w+", question.casefold().replace("ё", "е")))
             advanced = action_journal.record_step(db, team["token"], steps + 1, normalized)

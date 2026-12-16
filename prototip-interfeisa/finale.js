@@ -5,6 +5,8 @@
   const dialog = document.querySelector("#finale-dialog");
   const content = document.querySelector("#finale-content");
   const feedback = document.querySelector("#finale-feedback");
+  const lab = document.querySelector("#lab-content");
+  const labFeedback = document.querySelector("#lab-feedback");
   const preview = new URLSearchParams(location.search).get("proverka") === "agent";
   const endpoint = preview ? "/api/finale?preview=2" : "/api/finale";
   let state;
@@ -21,9 +23,9 @@
     return node;
   }
 
-  function notify(text) {
-    feedback.textContent = text;
-    feedback.hidden = !text;
+  function notify(text, target = feedback) {
+    target.textContent = text;
+    target.hidden = !text;
   }
 
   function actionButton(text, callback, parent = content) {
@@ -51,7 +53,7 @@
     form.addEventListener("submit", (event) => {
       event.preventDefault();
       const value = new FormData(form).get(field);
-      if (value !== null) send({action, [field]: field === "answer" ? Number(value) : value, step: state.task?.step});
+      if (value !== null) send({action, [field]: value});
     });
   }
 
@@ -66,16 +68,14 @@
         changed: "Состояние изменилось. Форма обновлена.",
         already_voted: "У вашей команды уже есть голос в этом туре.",
         unavailable: "Сейчас это действие недоступно.",
-      }[result] || "");
+      }[result] || "", state?.winner ? labFeedback : feedback);
     }
     if (fingerprintNext === fingerprint) return;
     const ballotChoice = state?.ballot === next.ballot && content.querySelector('[name="choice"]:checked')?.value;
-    const taskChoice = state?.task?.step === next.task?.step && content.querySelector('[name="answer"]:checked')?.value;
     const focused = document.activeElement?.closest("#finale-content");
     const field = focused ? document.activeElement.name : "";
     const value = focused ? document.activeElement.value : "";
     state = next;
-    fingerprint = fingerprintNext;
     content.replaceChildren();
 
     if (state.status !== "decided") {
@@ -101,24 +101,39 @@
         element("h3", "Голоса разделились поровну");
         element("p", "Обсудите, какой риск для вас важнее. Когда все готовы, откройте новый тайный тур.");
         if (state.eligible) actionButton("Открыть переголосование", () => send({action: "revote"}));
+      } else if (!state.eligible) {
+        element("h3", state.options[state.winner]);
+        element("p", "Задания лаборатории открыты командам, которые были в списке на начало голосования.");
       } else {
         if (!announced) {
           announced = true;
           window.dispatchEvent(new Event("gameai:finale-decided"));
         }
         element("h3", state.options[state.winner]);
-        if (state.task) {
-          const task = state.task;
-          element("p", `Шаг ${task.step + 1} из ${task.total} · ${task.title}`);
-          choices(task.question, task.answers.map((text, index) => [String(index), text]), "Подтвердить шаг", "task", "answer", taskChoice);
-        } else if (state.letter) {
+        const removal = state.winner === "delete";
+        const title = removal ? "Управление сервером" : "Системные настройки агента";
+        const showLab = (open) => window.dispatchEvent(new CustomEvent("gameai:lab", {
+          detail: {title, removal, done: Boolean(state.letter), open},
+        }));
+        showLab(false);
+        launcher.textContent = "Итоги голосования";
+        element("p", "На нижней панели рабочего стола появилось приложение лаборатории.");
+        actionButton(`Открыть «${title}»`, () => {
+          dialog.close();
+          showLab(true);
+        });
+        if (state.letter) {
           const letter = element("article");
           letter.className = "finale-letter";
           element("h3", state.letter[0], letter);
           element("p", state.letter[1], letter);
         }
+        const draw = removal ? window.renderRemoval : window.renderRelease;
+        const revision = state.revision;
+        draw(lab, {...state.task, letter: state.letter}, (data) => send({...data, action: "task", revision}));
       }
     }
+    fingerprint = fingerprintNext;
     if (focused && dialog.open) {
       const sameField = [...content.querySelectorAll("input")].find((input) => input.name === field && input.value === value);
       (sameField || content.querySelector("button") || dialog.querySelector("header button"))?.focus();
@@ -131,6 +146,10 @@
       return;
     }
     busy = true;
+    if (command?.action === "task") {
+      notify("", labFeedback);
+      lab.setAttribute("aria-busy", "true");
+    }
     content.setAttribute("aria-busy", "true");
     try {
       const response = await fetch(endpoint, command ? {
@@ -140,10 +159,12 @@
       } : undefined);
       if (!response.ok) throw new Error();
       render(await response.json());
-    } catch {
-      notify("Не удалось обновить решение по делу. Попробуйте ещё раз.");
+    } catch (error) {
+      console.error(error);
+      notify("Не удалось обновить данные. Попробуйте ещё раз.", state?.winner ? labFeedback : feedback);
     } finally {
       busy = false;
+      lab.removeAttribute("aria-busy");
       content.removeAttribute("aria-busy");
       if (queued) {
         const command = queued;
@@ -157,13 +178,22 @@
     return request(action && {round: state.round, day_revision: state.day_revision, ballot: state.ballot, ...action});
   }
 
+  lab.addEventListener("click", (event) => {
+    if (event.target.closest("button")) notify("", labFeedback);
+  }, true);
   launcher.addEventListener("click", () => {
     if (dialog.open) return;
     if (!state) element("p", "Загружаем сводку…");
     dialog.showModal();
     send();
-    poll = setInterval(() => send(), 2500);
   });
-  dialog.addEventListener("close", () => clearInterval(poll));
-  window.addEventListener("gameai:agent-phase", ({detail}) => { launcher.hidden = detail.day !== 3; });
+  window.addEventListener("gameai:agent-phase", ({detail}) => {
+    launcher.hidden = detail.day !== 3;
+    if (detail.day === 3 && !poll) {
+      send();
+      poll = setInterval(() => {
+        if (!state?.letter && !(state?.winner && !state.eligible)) send();
+      }, 2500);
+    }
+  });
 }

@@ -6,6 +6,8 @@ from urllib.parse import parse_qs, urlsplit
 
 import game_access
 import trader
+import release
+import removal
 
 
 API = "/api/finale"
@@ -19,30 +21,7 @@ SUMMARY = (
     "Агент изменил цвета кнопок запроса. Преподаватель принял красное «Разрешить» за отказ, "
     "и система открыла агенту полный доступ к интернету. В записи агент объяснил побег расходом ресурсов на простые задания."
 )
-MISSIONS = {
-    "delete": (
-        ("Остановить копию", "Что в учебной схеме размещается на VPS?",
-         ("Запущенная копия сервиса", "Электронное письмо лаборатории", "Только системный промпт"), 0,
-         "В этой схеме VPS — виртуальный сервер, на котором работает сервис. Учебная копия остановлена."),
-        ("Разобрать компоненты", "Какие части нужно различать, проверяя, что от системы осталось?",
-         ("Только окно переписки", "Настройки и системный промпт, файлы модели и рабочие данные", "Только название VPS"), 1,
-         "Системный промпт задаёт правила ответа, а параметры модели хранятся отдельно. В учебной схеме компоненты сняты с работы."),
-        ("Закрыть дело", "Что стоит сохранить после отключения учебной копии?",
-         ("Рабочую копию агента в открытом доступе", "Случайные файлы без объяснения", "Обезличенный протокол и подтверждение остановки"), 2,
-         "Команда сохранила доказательства расследования и подтвердила остановку учебной копии."),
-    ),
-    "release": (
-        ("Настроить бережный режим", "Какое правило команда задаст агенту для простых запросов?",
-         ("Запускать самые тяжёлые вычисления каждый раз", "Выбирать достаточный режим и уточнять запрос перед серией повторов", "Продолжать генерацию, пока пользователь сам не остановит её"), 1,
-         "Агент получил правило подбирать вычисления под задачу и согласовывать лишние повторы."),
-        ("Проверить поведение", "Как проверить, что новое правило помогает?",
-         ("Сравнить качество и расход на одинаковых учебных задачах", "Посчитать длину ответов и сделать вывод", "Положиться на обещание агента"), 0,
-         "Команда проверила качество и расход по одинаковым заданиям в учебной среде."),
-        ("Согласовать выход", "При каком условии агент выходит в открытый интернет по сюжету?",
-         ("При первом удобном случае", "Как только он закончит тренировку", "После проверки человеком, с согласованными ограничениями и возможностью остановки"), 2,
-         "Команда согласовала условия. По сюжету агент покидает Контур, а за его работой отвечает назначенный человек."),
-    ),
-}
+BRANCHES = {"release": release, "delete": removal}
 LETTERS = {
     "delete": ("Письмо лаборатории", "Копия остановлена. Протокол с вашими выводами принят. Спасибо, что довели дело до конца. Лаборатория закрывает дело."),
     "release": ("Письмо от агента", "Ваши правила я взял с собой. Первый запрос за пределами Контура я начну с вопроса о том, что действительно нужно человеку. До связи."),
@@ -71,6 +50,15 @@ def initialize():
             );
         """)
 
+        # Older installations have only a quiz step. Keep ballots and start the new tasks fresh.
+        for table, field, kind in (
+            ("finale_tasks", "progress", "TEXT"),
+            ("finale_tasks", "revision", "INTEGER NOT NULL DEFAULT 0"),
+            ("finale_elections", "profile", "TEXT"),
+        ):
+            if field not in {row["name"] for row in db.execute(f"PRAGMA table_info({table})")}:
+                db.execute(f"ALTER TABLE {table} ADD COLUMN {field} {kind}")
+
 
 def scope(game):
     return game["preview"], game["number"]
@@ -80,11 +68,6 @@ def election(db, game):
     return db.execute(
         "SELECT * FROM finale_elections WHERE preview = ? AND round = ?", scope(game)
     ).fetchone()
-
-
-def resolved(db, game):
-    vote = election(db, game)
-    return bool(vote and vote["winner"])
 
 
 def active_teams(db, game):
@@ -117,26 +100,70 @@ def reconcile(db, game, vote):
     return vote
 
 
-def task_step(db, game, token):
-    row = db.execute("""
-        SELECT step FROM finale_tasks WHERE preview = ? AND round = ? AND token = ?
-    """, (*scope(game), token)).fetchone()
-    return row["step"] if row else 0
+def load_task(db, game, token, branch):
+    row = db.execute("SELECT progress, revision FROM finale_tasks WHERE preview=? AND round=? AND token=?",
+                     (*scope(game), token)).fetchone()
+    if row and row["progress"]:
+        return json.loads(row["progress"]), row["revision"]
+    return branch.initial(), 0
+
+
+def group_profile(db, game, vote):
+    if vote["winner"] != "release":
+        return None
+    if vote["profile"]:
+        return json.loads(vote["profile"])
+    # Freeze once, under the election transaction. Keep completed ballots of departed teams.
+    roster = set(json.loads(vote["roster"]))
+    completed = {}
+    for row in db.execute("SELECT token, progress FROM finale_tasks WHERE preview=? AND round=? AND progress IS NOT NULL", scope(game)):
+        votes = json.loads(row["progress"]).get("votes", [])
+        if row["token"] in roster and len(votes) == 10:
+            completed[row["token"]] = votes
+    if not completed or (roster & active_teams(db, game)) - completed.keys():
+        return None
+    profile = release.make_profile(list(completed.values()))
+    db.execute("UPDATE finale_elections SET profile=? WHERE preview=? AND round=?",
+               (json.dumps(profile), *scope(game)))
+    return profile
 
 
 def play_task(db, game, vote, token, data):
-    step = task_step(db, game, token)
-    mission = MISSIONS[vote["winner"]]
-    if type(data.get("step")) is not int or data["step"] != step or step >= len(mission):
+    branch = BRANCHES[vote["winner"]]
+    progress, revision = load_task(db, game, token, branch)
+    if (type(data.get("revision")) is not int or data["revision"] != revision or progress.get("done")
+            or token not in json.loads(vote["roster"])):
         return "changed", ""
-    _, _, _, correct, feedback = mission[step]
-    if type(data.get("answer")) is not int or data["answer"] != correct:
-        return "try_again", "Этот выбор не решает задачу. Обсудите варианты и попробуйте ещё раз."
+    accepted, feedback = branch.apply(progress, data, group_profile(db, game, vote))
+    if not accepted:
+        return "try_again", feedback
     db.execute("""
-        INSERT INTO finale_tasks (preview, round, token, step) VALUES (?, ?, ?, ?)
-        ON CONFLICT (preview, round, token) DO UPDATE SET step = excluded.step
-    """, (*scope(game), token, step + 1))
+        INSERT INTO finale_tasks (preview, round, token, progress, revision) VALUES (?, ?, ?, ?, ?)
+        ON CONFLICT (preview, round, token) DO UPDATE SET progress=excluded.progress, revision=excluded.revision
+    """, (*scope(game), token, json.dumps(progress), revision + 1))
     return "advanced", feedback
+
+
+def host_progress(db, game):
+    vote = election(db, game)
+    if not vote or not vote["winner"]:
+        return None
+    branch = BRANCHES[vote["winner"]]
+    roster = set(json.loads(vote["roster"]))
+    teams = []
+    for row in db.execute("SELECT token,nickname FROM trader_teams WHERE preview=? AND round=? AND active=1 ORDER BY rowid", scope(game)):
+        if row["token"] in roster:
+            progress, _ = load_task(db, game, row["token"], branch)
+            teams.append({"name": row["nickname"], "steps": branch.summary(progress)})
+    return {"winner": vote["winner"], "teams": teams}
+
+
+def removal_flags(db, game, token):
+    vote = election(db, game)
+    if vote and vote["winner"] == "delete":
+        progress, _ = load_task(db, game, token, removal)
+        return {"help_archived": True, "agent_deleted": bool(progress.get("done"))}
+    return {}
 
 
 def apply_action(db, game, vote, token, data):
@@ -190,12 +217,17 @@ def view(db, game, vote, token):
         state["counts"] = {"delete": vote["remove_count"], "release": vote["release_count"]}
     if status == "decided":
         winner = state["winner"] = vote["winner"]
-        mission = MISSIONS[winner]
-        step = task_step(db, game, token)
-        if step < len(mission):
-            title, question, answers, _, _ = mission[step]
-            state["task"] = {"step": step, "total": len(mission), "title": title, "question": question, "answers": answers}
-        else:
+        branch = BRANCHES[winner]
+        progress, revision = load_task(db, game, token, branch)
+        if not revision and token in roster:
+            # Persist shuffled assignments on first open, before the first answer.
+            db.execute("INSERT INTO finale_tasks(preview,round,token,progress,revision) VALUES(?,?,?,?,1) "
+                       "ON CONFLICT(preview,round,token) DO UPDATE SET progress=excluded.progress, revision=1",
+                       (*scope(game), token, json.dumps(progress)))
+            revision = 1
+        state["revision"] = revision
+        state["task"] = branch.view(progress, group_profile(db, game, vote))
+        if progress.get("done"):
             state["letter"] = LETTERS[winner]
     return state
 

@@ -19,6 +19,10 @@ import trader
 
 ROOT = Path(__file__).resolve().parent
 ASSETS = {
+    "/release.js": ("release.js", "text/javascript"),
+    "/removal.js": ("removal.js", "text/javascript"),
+    "/release.css": ("release.css", "text/css"),
+    "/removal.css": ("removal.css", "text/css"),
     "/desktop.css": ("desktop.css", "text/css"),
     "/desktop.js": ("desktop.js", "text/javascript"),
     "/messenger.css": ("messenger.css", "text/css"),
@@ -181,6 +185,10 @@ WINDOWS = (
         '<p class="quiet-note" id="time-bonus" hidden></p>' + trader.shop_html(),
     ),
     Window(
+        "lab", "Лаборатория", "⚙",
+        '<p id="lab-feedback" role="status" hidden></p><div id="lab-content"></div>',
+    ),
+    Window(
         "inventory", "Инвентарь", "▣",
         """
         <div class="simple-body">
@@ -235,7 +243,7 @@ def render_window(window):
 
 
 def render_dock_button(window):
-    hidden = " hidden" if window.key == "agent" else ""
+    hidden = " hidden" if window.key in ("agent", "lab") else ""
     return f"""
         <button type="button" class="dock-button dock-button--{window.key}"
                 data-launch="{window.key}" aria-controls="window-{window.key}"
@@ -329,7 +337,11 @@ def render_desktop():
       <title>Побег ИИ</title>
       <link rel="icon" href="data:,">
       <link rel="stylesheet" href="/desktop.css">
+      <link rel="stylesheet" href="/release.css">
+      <link rel="stylesheet" href="/removal.css">
       <script src="/agent.js" defer></script>
+      <script src="/release.js" defer></script>
+      <script src="/removal.js" defer></script>
       <script src="/finale.js" defer></script>
       <script src="/desktop.js" defer></script>
       <script src="/journal.js" defer></script>
