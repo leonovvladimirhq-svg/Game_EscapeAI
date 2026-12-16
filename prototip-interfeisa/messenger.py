@@ -283,5 +283,13 @@ def serve(handler, send_body):
             redirect(handler, "gallery", preview=preview)
             return
         post = team_voting.progress(db, game, "post", token) if page == "investigation" else None
+        if post and token and query.get("resume") == ["1"]:
+            if photo.passed:
+                redirect(handler, "channel", preview=preview)
+                return
+            gallery_ready = photo.eligible if team_voting.test_team_count(game) else post.passed
+            if photo.selected or gallery_ready:
+                redirect(handler, "gallery", preview=preview)
+                return
         content = render(page, preview, query, post, photo, game, bool(token)).encode("utf-8")
     handler.send_resource(content, "text/html", send_body)

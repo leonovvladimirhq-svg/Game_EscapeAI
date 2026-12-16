@@ -269,8 +269,6 @@ const introBrandMark = intro.querySelector(".brand > .brand-mark");
 const teamError = document.querySelector("#team-error");
 const preview = {magazin: 1, agent: 2}[new URLSearchParams(location.search).get("proverka")] || 0;
 const previewQuery = preview ? `?preview=${preview}` : "";
-const sessionKey = preview === 2 ? "escape-ai-agent-rehearsal" :
-  preview === 1 ? "escape-ai-shop-preview" : "escape-ai-day-one";
 const agentWindow = windows.find((entry) => entry.key === "agent");
 let agentIntroduced = false;
 let agentPhaseKey = "";
@@ -332,7 +330,6 @@ function updateTrader(state) {
   }
   if (!team) {
     if (!desktop.hidden) {
-      saveIntroProgress("");
       clearInterval(pollTimer);
       clearInterval(clockTimer);
       location.reload();
@@ -538,22 +535,6 @@ function renderRetry(clue) {
   itemBody.append(text, button);
 }
 
-function readIntroProgress() {
-  try {
-    return sessionStorage.getItem(sessionKey);
-  } catch {
-    return null;
-  }
-}
-
-function saveIntroProgress(value) {
-  try {
-    sessionStorage.setItem(sessionKey, value);
-  } catch {
-    // В браузере с отключённым хранилищем экран и таймер работают до обновления.
-  }
-}
-
 for (const menu of document.querySelectorAll(".team-menu")) {
   const summary = menu.querySelector("summary");
   const button = menu.querySelector(".leave-team");
@@ -568,6 +549,7 @@ for (const menu of document.querySelectorAll(".team-menu")) {
     }
   });
   button.addEventListener("click", async () => {
+    if (!window.confirm("Выйти из команды? Следующий вход начнётся с приветствия.")) return;
     button.disabled = true;
     message(error, "");
     try {
@@ -576,7 +558,6 @@ for (const menu of document.querySelectorAll(".team-menu")) {
         headers: { "Content-Type": "application/json" },
       });
       if (!response.ok) throw new Error(networkError);
-      saveIntroProgress("");
       location.reload();
     } catch {
       message(error, "Не удалось выйти из команды. Попробуйте ещё раз.");
@@ -591,11 +572,16 @@ function openLetter() {
   document.querySelector("#letter-title").focus();
 }
 
-function openDesktop() {
+function openDesktop({resume = false} = {}) {
   if (preview) document.querySelector(".messenger-frame").src = `/messenger${previewQuery}`;
   intro.hidden = true;
   desktop.hidden = false;
   document.querySelector("#desktop-title").focus();
+  if (resume && !preview && team.day === 1) {
+    const messenger = windows.find((entry) => entry.key === "messenger");
+    messenger.element.querySelector("iframe").src = "/messenger?resume=1";
+    restore(messenger);
+  }
   syncAgentWindow();
   clockTimer = setInterval(renderClock, 250);
   pollTimer = setInterval(async () => {
@@ -652,14 +638,12 @@ async function startCase() {
   try {
     const result = await traderRequest("start", {});
     if (result === "name_required") {
-      saveIntroProgress("");
       letter.hidden = true;
       welcome.hidden = false;
       teamName.focus();
       return;
     }
     if (!team) throw new Error(networkError);
-    saveIntroProgress("active");
     openDesktop();
   } catch {
     openLetter();
@@ -686,7 +670,6 @@ welcomeForm.addEventListener("submit", async (event) => {
       message(teamError, `Этот браузер уже играет за команду «${team.nickname}».`);
       return;
     }
-    saveIntroProgress("letter");
     openLetter();
   } catch {
     message(teamError, networkError);
@@ -701,11 +684,10 @@ async function restoreIntro() {
   try {
     await traderRequest("state");
     if (!team?.nickname) return;
-    const progress = readIntroProgress();
-    if (team.phase !== "setup" && (progress === "active" || /^\d+$/.test(progress ?? ""))) {
-      openDesktop();
-    } else if (progress === "letter") {
+    if (team.phase === "setup") {
       openLetter();
+    } else {
+      openDesktop({resume: true});
     }
   } catch {
     message(teamError, networkError);
