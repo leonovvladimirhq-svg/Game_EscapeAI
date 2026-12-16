@@ -5,6 +5,7 @@ const desktopButton = document.querySelector(".show-desktop");
 const desktopLabel = desktopButton.querySelector(".show-desktop-label");
 const discovery = workspace.querySelector("[data-discovery]");
 const discoveryEntry = workspace.querySelector("[data-discovery-entry]");
+const discoveryDocument = document.querySelector("#discovery-document");
 const toast = workspace.querySelector(".toast");
 const compact = window.matchMedia("(max-width: 800px)");
 
@@ -27,7 +28,6 @@ const evidence = windows.find((entry) => entry.key === "evidence");
 const stacking = [...windows].reverse();
 let activeWindow = windows[0];
 let desktopSnapshot = null;
-let foundDiscovery = false;
 let toastTimeout;
 
 function renderState() {
@@ -56,8 +56,7 @@ function renderState() {
     entry.maximizeButton.textContent = entry.maximized ? "❐" : "□";
   });
 
-  discovery.hidden = foundDiscovery || evidence.state === "open";
-  discoveryEntry.hidden = !foundDiscovery;
+  discovery.hidden = evidence.state === "open";
   desktopButton.setAttribute("aria-pressed", String(Boolean(desktopSnapshot)));
   desktopButton.title = desktopSnapshot ? "Вернуть окна" : "Показать стол";
   desktopButton.setAttribute("aria-label", desktopButton.title);
@@ -344,11 +343,7 @@ function updateTrader(state) {
   document.querySelector("#ram-count").textContent = team.balance;
   message(document.querySelector("#time-bonus"), team.bonus_day > team.day ?
     `Бонус команды: день ${team.bonus_day} начнётся с 60:00.` : "");
-  const discovered = team.rewards.includes("desktop");
-  if (foundDiscovery !== discovered) {
-    foundDiscovery = discovered;
-    renderState();
-  }
+  discoveryEntry.hidden = !team.rewards.includes("desktop");
   if (team.age_claimed) {
     askMerchant.hidden = true;
     ageQuestion.hidden = true;
@@ -408,11 +403,23 @@ async function runAction(action, data, onResult, onError) {
   }
 }
 
-discovery.addEventListener("click", () => runAction("discover", {}, (result) => {
-  if (result === "rewarded" || result === "already_rewarded") {
-    evidence.launcher.focus({ preventScroll: true });
+discovery.addEventListener("click", async () => {
+  discovery.disabled = true;
+  try {
+    const state = await traderRequest("discover", {}, true);
+    if (typeof state.document !== "string") {
+      showToast("Прими дело, чтобы открыть файл.");
+      return;
+    }
+    discoveryDocument.querySelector("code").textContent = state.document;
+    discoveryDocument.querySelector("[data-discovery-award]").hidden = state.result !== "rewarded";
+    discoveryDocument.showModal();
+  } catch {
+    showToast(networkError);
+  } finally {
+    discovery.disabled = false;
   }
-}, showToast));
+});
 
 askMerchant.addEventListener("click", () => {
   ageQuestion.hidden = !ageQuestion.hidden;

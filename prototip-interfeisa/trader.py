@@ -236,11 +236,11 @@ def team_name(data):
     return name if re.fullmatch(r"[\w .-]{1,24}", name) and any(c.isalnum() for c in name) else None
 
 
-def age_claim(db, game):
+def reward_claim(db, game, source):
     return db.execute("""
         SELECT r.token FROM trader_rewards AS r JOIN trader_teams AS t ON t.token = r.token
-        WHERE r.source = 'age' AND t.preview = ? AND t.round = ? ORDER BY r.id LIMIT 1
-    """, (game["preview"], game["number"])).fetchone()
+        WHERE r.source = ? AND t.preview = ? AND t.round = ? ORDER BY r.id LIMIT 1
+    """, (source, game["preview"], game["number"])).fetchone()
 
 
 def award(db, token, source):
@@ -256,7 +256,7 @@ def apply_action(db, team, game, action, data):
     if action in ("guess", "buy") and phase(db, team, game, time.time())[0] != "night":
         return "closed"
     if action == "guess":
-        winner = age_claim(db, game)
+        winner = reward_claim(db, game, "age")
         if winner:
             return "already_rewarded" if winner["token"] == token else "age_closed"
         age = data.get("age")
@@ -266,6 +266,8 @@ def apply_action(db, team, game, action, data):
             return "wrong_age"
         return award(db, token, "age")
     if action == "discover":
+        if reward_claim(db, game, "desktop"):
+            return "read"
         return award(db, token, "desktop")
     product = data.get("product")
     if type(product) is not int or product not in PRODUCTS:
@@ -448,7 +450,7 @@ def view(db, team, game, result):
         return state
     current_phase, remaining = phase(db, team, game, time.time())
     rewards, purchased, balance = wallet(db, team["token"])
-    winner = age_claim(db, game)
+    winner = reward_claim(db, game, "age")
     events = db.execute("""
         SELECT r.id, r.source, t.nickname
         FROM trader_rewards AS r JOIN trader_teams AS t ON t.token = r.token
@@ -557,6 +559,8 @@ def serve(handler, *, post=False):
             if post:
                 team = select_team(db, token, game)
             state = view(db, team, game, result)
+            if action == "discover" and result in ("rewarded", "read"):
+                state["document"] = Path(__file__).with_name("help-me.md").read_text(encoding="utf-8")
             if action == "item":
                 product = data.get("product")
                 state["item"] = inventory_content(db, token, product) if team and type(product) is int else None

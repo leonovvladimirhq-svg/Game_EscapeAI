@@ -148,7 +148,7 @@ WINDOWS = (
         <ol class="timeline" aria-label="Записи журнала">
           <li><span class="timeline-time">00:00</span><span>Рабочий стол открыт</span></li>
           <li data-discovery-entry hidden>
-            <span class="timeline-time">Находка</span><span>Пасхалка найдена. Получена планка ОЗУ.</span>
+            <span class="timeline-time">Находка</span><span>Файл help me.md найден. Получена планка ОЗУ.</span>
           </li>
         </ol>
         <section class="action-journal" aria-label="Архив Контура" hidden>
@@ -352,8 +352,8 @@ def render_desktop():
             <p id="desktop-team"></p>
             <h1 id="desktop-title" tabindex="-1">Рабочий стол</h1>
           </div>
-          <button type="button" class="discovery" data-discovery hidden>
-            <span aria-hidden="true">✦</span><span>Открыть находку</span>
+          <button type="button" class="discovery" data-discovery aria-haspopup="dialog" hidden>
+            <span class="discovery-file-icon" aria-hidden="true">MD</span><span>help me.md</span>
           </button>
           {windows}
           <div class="toast" role="status" hidden></div>
@@ -366,6 +366,13 @@ def render_desktop():
           </button>
           <div class="dock-apps">{dock}</div>
         </nav>
+        <dialog class="discovery-document" id="discovery-document" aria-labelledby="discovery-title">
+          <header><h2 id="discovery-title">help me.md</h2>
+            <form method="dialog"><button type="submit" autofocus>Закрыть</button></form>
+          </header>
+          <p data-discovery-award hidden>Вы получили одну планку ОЗУ за находку.</p>
+          <pre tabindex="0"><code></code></pre>
+        </dialog>
         <dialog class="finale-dialog" id="finale-dialog" aria-labelledby="finale-title">
           <header><h2 id="finale-title">Решение по делу</h2>
             <form method="dialog"><button type="submit" aria-label="Закрыть решение по делу">Закрыть</button></form>

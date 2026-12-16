@@ -675,6 +675,58 @@ button { color: inherit; cursor: pointer; }
   color: #f0e9ff;
 }
 .discovery:hover { background: #46386b; }
+.discovery-file-icon {
+  display: grid;
+  place-items: center;
+  width: 25px;
+  height: 30px;
+  border: 1px solid currentColor;
+  border-radius: 2px 6px 2px 2px;
+  font: 700 10px ui-monospace, Consolas, monospace;
+}
+.discovery-document {
+  width: min(660px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  padding: 0;
+  border: 1px solid #728795;
+  border-radius: 8px;
+  color: #e2edf2;
+  background: #111d26;
+}
+.discovery-document::backdrop { background: #050a12b3; }
+.discovery-document header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 16px;
+  border-bottom: 1px solid #455b6a;
+  background: #22323f;
+}
+.discovery-document h2 {
+  margin: 0;
+  font: 600 1rem ui-monospace, Consolas, monospace;
+}
+.discovery-document header button {
+  padding: 6px 10px;
+  border: 1px solid #728795;
+  border-radius: 4px;
+  background: #152431;
+  color: inherit;
+}
+.discovery-document p {
+  margin: 0;
+  padding: 10px 16px;
+  color: #b7efcf;
+  border-bottom: 1px solid #455b6a;
+}
+.discovery-document pre {
+  margin: 0;
+  padding: clamp(14px, 4vw, 25px);
+  font: .95rem/1.65 ui-monospace, Consolas, monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 .toast {
   position: absolute;
   z-index: 100;
