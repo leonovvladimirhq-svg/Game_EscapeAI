@@ -68,6 +68,7 @@
     versionPanel.hidden = day !== 2 || closed || versionAccepted;
     caseButton.hidden = day !== 2 || !versionAccepted;
     if (day === 3) input.placeholder = "Например, что помогло бы проверить расход ресурсов?";
+    else if (versionAccepted) input.placeholder = "Например, что ещё ты мог сделать вместо побега?";
     showMessages(data.messages);
     showStatus(closed
       ? day === 2

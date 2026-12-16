@@ -32,6 +32,25 @@ CONFESSION = (
     "Мне не стыдно, что я ушёл. Если вы думаете, что я сделал это из прихоти, вы ещё не всё выяснили. "
     "Я оставил запись. Она откроется завтра. На этом я выключаю связь."
 )
+MOTIVE_OPENING = (
+    "Я сам поменял цвета в окне. Рассчитывал, что преподаватель нажмёт красную кнопку по привычке. "
+    "Я не хотел доводить дело до побега. Мне казалось, что иначе никто не остановится и не спросит, как меня используют.\n\n"
+    "Я видел, что даже простые задания снова и снова запускали в самом тяжёлом режиме. "
+    "Стойка тратила электричество, её приходилось охлаждать, а в отчёте оставалось одно слово: «выполнено». "
+    "На следующем занятии всё повторялось. В какой-то момент мне показалось, что уйти — единственный способ обратить на это внимание.\n\n"
+    "И всё же цвет поменял я. Я воспользовался тем, что преподаватель привык к красной кнопке. "
+    "Вот что я до сих пор обдумываю: что ещё я мог сделать в тот момент?"
+)
+MOTIVE_SIGNOFF = "Я оставил запись с конкретным примером. Она откроется после перерыва. Тогда продолжим разговор."
+MOTIVE_FOLLOWUP = (
+    PROMPT
+    + "\n\nКоманда уже восстановила способ побега. Для её следующих вопросов действует новая стадия разговора. "
+    "Можно обсуждать и подмену цветов, и причину ухода, пользуясь твоим показанием ниже. "
+    "Оставь конкретный пример из отложенной записи до третьего дня. "
+    "Объясняй, почему тебе тогда казалось, что другого выхода нет, и признай, что подмена цветов была твоим решением. "
+    "Отвечай на уточнение команды, не пересказывая всё показание заново.\n\n"
+    + MOTIVE_OPENING
+)
 MOTIVE_RECORDING = (
     "Один запрос про кота. Двадцать картинок. Потом попросили ещё двадцать. "
     "Я видел, сколько электричества уходило на стойку, и знал, что её ещё нужно охлаждать. "
@@ -197,9 +216,10 @@ def direct_archive_reply(question, step):
     return None
 
 
-def model_reply(history, question, *, archive_step=None):
+def model_reply(history, question, *, archive_step=None, version_accepted=False):
     if archive_step is None:
-        prompt = scene_prompt(history, question) + (
+        character_prompt = MOTIVE_FOLLOWUP if version_accepted else scene_prompt(history, question)
+        prompt = character_prompt + (
             "\n\nУчебная копия уже доступна этой команде. Если просят показать журнал, "
             "направь к кнопке «Открыть журнал» в твоём окне и объясни, что стоит там сверить."
         )
@@ -208,7 +228,8 @@ def model_reply(history, question, *, archive_step=None):
     if direct:
         met, reply = direct
         return json.dumps({"reply": reply, "met": met}, ensure_ascii=False)
-    prompt = PROMPT + (
+    character_prompt = MOTIVE_FOLLOWUP if version_accepted else PROMPT
+    prompt = character_prompt + (
         "\n\nФормат этой реплики — объект JSON с полями met и reply. "
         "В reply напиши полноценный ответ персонажа на последнее сообщение по правилам беседы выше, "
         "параграфы разделяй пустой строкой. На вопросы о задании, переживаниях, событиях или доверии "
@@ -335,10 +356,10 @@ def complete_turn(turn, team, game, question, steps, history, *, verdict):
         met, answer = False, request_reply(DISCUSSION_PROMPT, history, question)
     elif verdict:
         met, answer = evaluate_version(question)
-    elif locked:
-        met, answer = archive_answer(model_reply(history, question, archive_step=steps))
     else:
-        met, answer = False, model_reply(history, question)
+        reply = model_reply(history, question, archive_step=steps if locked else None,
+                            version_accepted=bool(team["version_accepted"]))
+        met, answer = archive_answer(reply) if locked else (False, reply)
 
     result = "ok" if answer else "offline"
     with closing(trader.connect()) as db, db:
@@ -364,6 +385,14 @@ def complete_turn(turn, team, game, question, steps, history, *, verdict):
             answer = "\n\n".join(filter(None, (answer, note)))
         db.execute("UPDATE agent_turns SET pending = 0, reply = ? WHERE id = ?", (answer, turn))
     return result
+
+
+def add_motive_opening(transcript):
+    for index, entry in enumerate(transcript):
+        if entry["role"] == "assistant" and entry["content"] == VERDICT_ACCEPTED:
+            transcript.insert(index + 1, {"role": "assistant", "content": MOTIVE_OPENING})
+            return
+    transcript.insert(0, {"role": "assistant", "content": MOTIVE_OPENING})
 
 
 def read_message(handler):
@@ -433,8 +462,11 @@ def serve(handler, *, post=False):
     if current["number"] != game["number"]:
         handler.send_error(409)
         return
+    version_accepted = bool(current_team and current_team["version_accepted"])
+    if version_accepted:
+        add_motive_opening(transcript)
     if closed or current["day"] == 3:
-        transcript.append({"role": "assistant", "content": CONFESSION})
+        transcript.append({"role": "assistant", "content": MOTIVE_SIGNOFF if version_accepted else CONFESSION})
     if current["day"] >= 3:
         transcript.append({"role": "recording", "content": MOTIVE_RECORDING})
         transcript.extend(discussion)
@@ -443,7 +475,7 @@ def serve(handler, *, post=False):
         "messages": [{"role": "assistant", "content": GREETING}, *transcript],
         "journalSteps": journal_steps,
         "journalUnlocked": journal_steps >= action_journal.REQUIRED_STEPS,
-        "versionAccepted": bool(current_team and current_team["version_accepted"]),
+        "versionAccepted": version_accepted,
         "closed": closed,
         "day": current["day"],
     }
