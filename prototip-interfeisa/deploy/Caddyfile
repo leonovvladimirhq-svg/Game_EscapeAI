@@ -1,10 +1,4 @@
-135.136.178.177 {
-	tls {
-		issuer acme https://acme-v02.api.letsencrypt.org/directory {
-			profile shortlived
-		}
-	}
-
+(game) {
 	header {
 		X-Content-Type-Options nosniff
 		Referrer-Policy no-referrer
@@ -12,4 +6,27 @@
 
 	log
 	reverse_proxy 127.0.0.1:8765
+}
+
+xn-----7kcjc2aab7e3drc.xn--p1ai {
+	tls {
+		issuer acme https://acme-v02.api.letsencrypt.org/directory
+	}
+	import game
+}
+
+www.xn-----7kcjc2aab7e3drc.xn--p1ai {
+	tls {
+		issuer acme https://acme-v02.api.letsencrypt.org/directory
+	}
+	redir https://xn-----7kcjc2aab7e3drc.xn--p1ai{uri} 308
+}
+
+135.136.178.177 {
+	tls {
+		issuer acme https://acme-v02.api.letsencrypt.org/directory {
+			profile shortlived
+		}
+	}
+	import game
 }
