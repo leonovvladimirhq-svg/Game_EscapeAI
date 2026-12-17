@@ -143,14 +143,22 @@ def initialize():
         """)
         team_voting.initialize(db)
         round_columns = {row["name"] for row in db.execute("PRAGMA table_info(game_rounds)")}
+        for name in ("locked", "runoff"):
+            if name not in round_columns:
+                db.execute(f"ALTER TABLE game_rounds ADD COLUMN {name} INTEGER NOT NULL DEFAULT 0")
         if "day_ended" not in round_columns:
             db.execute("ALTER TABLE game_rounds ADD COLUMN day_ended REAL NOT NULL DEFAULT 0")
         if "day_revision" not in round_columns:
             db.execute("ALTER TABLE game_rounds ADD COLUMN day_revision INTEGER NOT NULL DEFAULT 0")
         # У команд старого прототипа сохраняются имена и награды первого прогона.
         columns = {row["name"] for row in db.execute("PRAGMA table_info(trader_teams)")}
+        if "skip_stage" not in columns:
+            db.execute("ALTER TABLE trader_teams ADD COLUMN skip_stage TEXT NOT NULL DEFAULT ''")
+        if "first_ready" not in columns:
+            db.execute("ALTER TABLE trader_teams ADD COLUMN first_ready INTEGER NOT NULL DEFAULT 0")
         if {"round", "active", "version_accepted", "third_ready"} - columns:
-            db.execute("BEGIN IMMEDIATE")
+            if not db.in_transaction:
+                db.execute("BEGIN IMMEDIATE")
             columns = {row["name"] for row in db.execute("PRAGMA table_info(trader_teams)")}
             if "round" not in columns:
                 db.execute("ALTER TABLE trader_teams ADD COLUMN round INTEGER NOT NULL DEFAULT 1")
@@ -161,11 +169,10 @@ def initialize():
             if "third_ready" not in columns:
                 db.execute("ALTER TABLE trader_teams ADD COLUMN third_ready INTEGER NOT NULL DEFAULT 0")
         game = game_round(db, 0)
-        if game["day"] == 1 and team_voting.test_team_count(game):
-            if not db.in_transaction:
-                db.execute("BEGIN IMMEDIATE")
-            team_voting.finalize(db, game, "post")
-            team_voting.finalize(db, game, "photo")
+        if not game["day_started"]:
+            db.execute("""UPDATE game_rounds SET day_started=COALESCE(
+                (SELECT MIN(started) FROM trader_teams WHERE round=? AND preview=0 AND active=1 AND started>0),0)
+                WHERE preview=0""", (game["number"],))
 
 
 def game_round(db, preview):
@@ -190,17 +197,42 @@ def agent_channel_closed(game, team):
     return game["day"] == 2 and bool(game["day_ended"] or team["version_accepted"])
 
 
-def check_third_ready(db, game):
-    if game["preview"] or game["day"] != 2 or game["day_ended"]:
+def check_ready(db, game):
+    day = game["day"]
+    if game["preview"] or day == 3 or game["day_ended"]:
         return game
-    ready = db.execute("""
-        SELECT MIN(third_ready) FROM trader_teams
-        WHERE preview = 0 AND round = ? AND active = 1 AND started > 0
-    """, (game["number"],)).fetchone()[0]
+    field = "first_ready" if day == 1 else "third_ready"
+    ready = db.execute(f"""
+        SELECT MIN({field}) FROM trader_teams WHERE preview=0 AND round=? AND active=1
+        AND nickname IS NOT NULL AND (started>0 OR ?) AND skip_stage<>?
+    """, (game["number"], game["locked"], field)).fetchone()[0]
     if ready:
-        end_second_day(db, game, time.time())
+        (end_first_day if day == 1 else end_second_day)(db, game, time.time())
         return game_round(db, 0)
     return game
+
+
+def current_stage(db, game):
+    import finale
+    if game["day_ended"]:
+        return "", "Перерыв"
+    if game["day"] == 1:
+        if not team_voting.frozen_roster(db, game, "post"):
+            return "post", "Выбор постов"
+        photo = team_voting.progress(db, game, "photo")
+        if photo.disputed:
+            return f"tie-{photo.runoff}", "Спорные кадры"
+        if photo.passed:
+            return "first_ready", "Готовность ко второму дню"
+        return ("", "Разбор фотографий") if photo.closed else ("photo", "Выбор кадров")
+    if game["day"] == 2:
+        return "third_ready", "Готовность к третьему дню"
+    vote = finale.election(db, game)
+    if not vote or vote["status"] == "voting":
+        return f"vote-{vote['ballot'] if vote else 1}", "Тайное голосование"
+    if vote["winner"] == "release" and not vote["profile"]:
+        return "profile", "Общий профиль"
+    return "", "Обсуждение" if not vote["winner"] else "Лаборатория"
 
 
 def advance_day(db, game, now):
@@ -213,7 +245,10 @@ def advance_day(db, game, now):
 def restart_at_day(db, game, day, now):
     scope = game["preview"], game["number"]
     tokens = "SELECT token FROM trader_teams WHERE preview = ? AND round = ?"
+    db.execute("UPDATE trader_teams SET skip_stage='' WHERE preview=? AND round=?", scope)
     if day == 1:
+        db.execute("UPDATE trader_teams SET first_ready=0 WHERE preview=? AND round=?", scope)
+        db.execute("UPDATE game_rounds SET runoff=0 WHERE preview=?", (game["preview"],))
         db.execute("DELETE FROM team_ballots WHERE preview = ? AND round = ?", scope)
         db.execute("DELETE FROM voting_rosters WHERE preview = ? AND round = ?", scope)
         db.execute(f"""
@@ -246,6 +281,18 @@ def advance_after_night():
         with closing(connect(timeout=0)) as db, db:
             game = game_round(db, 0)
             now = time.time()
+            if game["day"] < 3 and not game["day_ended"] and game["day_started"]:
+                deadline = game["day_started"] + DAY
+                if now >= deadline:
+                    bonus = db.execute("""SELECT 1 FROM trader_orders o JOIN trader_teams t ON t.token=o.token
+                        WHERE t.preview=0 AND t.round=? AND t.active=1 AND o.product=1 AND o.bonus_day=? LIMIT 1""",
+                        (game["number"], game["day"])).fetchone()
+                    deadline += EXTRA_TIME if bonus else 0
+                    if now >= deadline:
+                        db.execute("""UPDATE game_rounds SET day_ended=? WHERE preview=0 AND number=?
+                            AND day_revision=? AND day=? AND day_ended=0""",
+                            (deadline, game["number"], game["day_revision"], game["day"]))
+                        game = game_round(db, 0)
             if auto_next_day(game) and game["day_ended"] + NIGHT <= now:
                 advance_day(db, game, now)
     except sqlite3.OperationalError as error:
@@ -265,7 +312,7 @@ def phase(db, team, game, now):
         if remaining > 0 and (day == 2 or not team["preview"]):
             return "night", remaining
         return "waiting", 0
-    start = max(team["started"], game["day_started"]) if day == 1 else game["day_started"]
+    start = (game["day_started"] or team["started"]) if day == 1 else game["day_started"]
     bonus = db.execute(
         "SELECT 1 FROM trader_orders WHERE token = ? AND product = 1 AND bonus_day = ?",
         (team["token"], day),
@@ -273,7 +320,7 @@ def phase(db, team, game, now):
     remaining = start + DAY + (EXTRA_TIME if bonus else 0) - now
     if remaining > 0:
         return "day", remaining
-    if day == 2:
+    if day == 2 or (day == 1 and not game["preview"]):
         return "day", 0
     if day < 3 and remaining + NIGHT > 0:
         return "night", remaining + NIGHT
@@ -435,7 +482,7 @@ def deactivate_team(db, game, token):
         WHERE token = ? AND preview = ? AND round = ? AND active = 1
     """, (token, game["preview"], game["number"])).rowcount
     if removed:
-        check_third_ready(db, game)
+        check_ready(db, game)
         for kind in team_voting.OPTIONS:
             team_voting.finalize(db, game, kind)
 
@@ -453,10 +500,20 @@ def host_view(db, game, action, data):
         action, result = "host-state", "day_changed"
     if action == "host-reset":
         db.execute("""
-            UPDATE game_rounds SET number = number + 1, day = 1, day_started = 0, day_ended = 0, day_revision = 0
+            UPDATE game_rounds SET number = number + 1, day = 1, day_started = 0, day_ended = 0, day_revision = 0, locked=0, runoff=0
             WHERE preview = ?
         """, (preview,))
         return host_view(db, game_round(db, preview), "host-state", {})
+    if action == "host-lock" and not preview:
+        ids = sorted(row[0] for row in db.execute("""SELECT rowid FROM trader_teams WHERE preview=0
+            AND round=? AND nickname IS NOT NULL AND active=1""", (number,)))
+        if not ids or ids != data.get("teams"):
+            result = "roster_changed"
+        else:
+            db.execute("UPDATE game_rounds SET locked=1 WHERE preview=0")
+            game = game_round(db, 0)
+            team_voting.finalize(db, game, "post")
+            result = "locked"
     if action == "host-set-day":
         target = data.get("target")
         if type(target) is not int or target not in (1, 2, 3) or preview:
@@ -482,7 +539,7 @@ def host_view(db, game, action, data):
             else:
                 end_second_day(db, game, now)
             game, result = game_round(db, preview), "break_started"
-    if action in ("host-approve", "host-award", "host-ram", "host-scenario", "host-remove-team"):
+    if action in ("host-skip", "host-approve", "host-award", "host-ram", "host-scenario", "host-remove-team"):
         team_id = data.get("team")
         team = db.execute("""
             SELECT * FROM trader_teams
@@ -490,6 +547,19 @@ def host_view(db, game, action, data):
         """, (team_id, preview, number)).fetchone() if type(team_id) is int else None
         if team is None:
             result = "unavailable"
+        elif action == "host-skip":
+            stage, _ = current_stage(db, game)
+            if not stage or stage != data.get("stage") or preview:
+                result = "day_changed"
+            elif not team_voting.participants(db, game, stage) - {team["token"]}:
+                result = "last_team"
+            else:
+                db.execute("UPDATE trader_teams SET skip_stage=? WHERE token=?", (stage, team["token"]))
+                if day == 1:
+                    for kind in team_voting.OPTIONS:
+                        team_voting.finalize(db, game, kind)
+                game = check_ready(db, game_round(db, preview))
+                result = "skipped"
         elif action == "host-remove-team":
             deactivate_team(db, game, team["token"])
             game = game_round(db, preview)
@@ -540,6 +610,15 @@ def host_view(db, game, action, data):
         JOIN trader_teams AS t ON t.token = o.token
         WHERE t.preview = ? AND t.round = ? AND t.active = 1 AND o.status = 'pending' ORDER BY o.rowid
     """, (preview, number))
+    stage, label = current_stage(db, game)
+    received = set()
+    if stage.startswith("vote-"):
+        received = set(finale.submitted_ballots(db, game, int(stage[5:])))
+    elif stage in ("post", "photo") or stage.startswith("tie-"):
+        received = set(team_voting.ballots(db, game, stage, team_voting.participants(db, game)))
+    elif stage == "profile":
+        received = {r["token"] for r in db.execute("SELECT token,progress FROM finale_tasks WHERE preview=? AND round=?", (preview, number))
+                    if len(json.loads(r["progress"] or "{}").get("votes", [])) == 10}
     team_states = []
     teams = db.execute("""
         SELECT rowid AS id, * FROM trader_teams
@@ -550,6 +629,8 @@ def host_view(db, game, action, data):
         token = team["token"]
         rewards, purchases, balance = wallet(db, token)
         team_states.append({
+            "skipped": bool(stage and team["skip_stage"] == stage),
+            "ready": bool(team[stage]) if stage in ("first_ready", "third_ready") else token in received,
             "team": team["id"], "nickname": team["nickname"], "phase": phase(db, team, game, now)[0],
             "third_ready": bool(team["third_ready"]),
             "version_accepted": bool(team["version_accepted"]), "rewards": rewards, "balance": balance,
@@ -558,6 +639,7 @@ def host_view(db, game, action, data):
         })
     return {
         "result": result, "round": number, "day": game["day"], "day_revision": game["day_revision"],
+        "locked": bool(game["locked"]), "stage": stage, "stage_label": label,
         "next_ready": not preview and game["day"] < 3,
         "can_start_break": not preview and game["day"] < 3 and not game["day_ended"],
         "break_until": game["day_ended"] + NIGHT if game["day_ended"] else None,
@@ -642,7 +724,7 @@ def view(db, team, game, result):
             "Агент выбрал для запроса R-27 профиль М-02. Красной стала кнопка «Разрешить». Раньше красный цвет означал отказ.",
             "В 09:54 преподаватель нажал красную кнопку. По его словам, он хотел отказать. Журнал подтверждает, что система выдала доступ.",
             "В 09:55 журнал зафиксировал активный сеанс агента за пределами Контура.",
-            "Со слов агента, он хотел привлечь внимание к расходу электричества на вычисления и охлаждение. Даже простые задания запускали в самом тяжёлом режиме.",
+            "Со слов агента, он хотел привлечь внимание к расходу электричества на вычисления и охлаждение. Он также боялся снова проснуться без воспоминаний о прошлом занятии.",
         ]
     return state
 
@@ -653,7 +735,7 @@ def serve(handler, *, post=False):
     allowed = (
         ("start", "name", "guess", "discover", "buy", "use", "item", "chat", "ready-third", "rehearse-third", "rehearse-break",
          "host-approve", "host-award", "host-ram", "host-scenario", "host-break", "host-remove-team",
-         "host-next", "host-set-day", "host-reset", "host-end-investigation")
+         "host-lock", "host-skip", "host-next", "host-set-day", "host-reset", "host-end-investigation")
         if post else ("state", "chat", "host-state")
     )
     if action not in allowed:
@@ -703,6 +785,8 @@ def serve(handler, *, post=False):
                 name = team_name(data)
                 if name is None:
                     result = "invalid_name"
+                elif game["locked"] and (not team or not team["nickname"]):
+                    result = "locked"
                 elif team is None:
                     token = secrets.token_hex(16)
                     db.execute(
@@ -715,13 +799,17 @@ def serve(handler, *, post=False):
                 if team is None or not team["nickname"]:
                     result = "name_required"
                 elif not team["started"]:
-                    db.execute("UPDATE trader_teams SET started = ? WHERE token = ?", (time.time(), token))
+                    now = time.time()
+                    db.execute("UPDATE trader_teams SET started = ? WHERE token = ?", (now, token))
+                    if not preview and not game["day_started"]:
+                        db.execute("UPDATE game_rounds SET day_started=? WHERE preview=0", (now,))
+                        game = game_round(db, preview)
             elif action == "ready-third":
                 if (team and team["started"] and team["version_accepted"] and not preview
                         and game["day"] == 2 and not game["day_ended"]
                         and data.get("day_revision") == game["day_revision"]):
                     db.execute("UPDATE trader_teams SET third_ready = 1 WHERE token = ?", (token,))
-                    game = check_third_ready(db, game)
+                    game = check_ready(db, game)
                 else:
                     result = "day_not_ready"
             elif action == "rehearse-third":

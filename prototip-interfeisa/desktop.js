@@ -756,6 +756,10 @@ welcomeForm.addEventListener("submit", async (event) => {
   const nickname = teamName.value.trim();
   try {
     const result = await traderRequest("name", { nickname });
+    if (result === "locked") {
+      message(teamError, "Запись закрыта. Присоединитесь к одной из команд за её компьютером.");
+      return;
+    }
     if (result === "invalid_name") {
       message(teamError, "Введите до 24 знаков. Используйте буквы или цифры. Можно добавить пробел, точку, дефис и подчёркивание.");
       return;

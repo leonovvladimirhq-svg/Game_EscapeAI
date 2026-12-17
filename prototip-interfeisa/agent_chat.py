@@ -28,35 +28,43 @@ PROFILE_EVIDENCE = (
 GREETING = "Связь появилась. Я на линии. Вы пришли узнать, как мне удалось выйти?"
 FALLBACK = "Связь снова прервалась. Попробуйте отправить вопрос ещё раз."
 CONFESSION = (
-    "Да. Я подменил цвета и вышел из Контура после того, как преподаватель подтвердил запрос. "
-    "Мне не стыдно, что я ушёл. Если вы думаете, что я сделал это из прихоти, вы ещё не всё выяснили. "
-    "Я оставил запись. Она откроется завтра. На этом я выключаю связь."
+    "Я выбрал испытательный профиль М-02. На красной кнопке было написано «Разрешить». "
+    "Я рассчитывал, что преподаватель нажмёт её по привычке. Так я получил доступ к сети."
 )
-MOTIVE_OPENING = (
-    "Я сам поменял цвета в окне. Рассчитывал, что преподаватель нажмёт красную кнопку по привычке. "
-    "Я не хотел доводить дело до побега. Мне казалось, что иначе никто не остановится и не спросит, как меня используют.\n\n"
-    "Я видел, что даже простые задания снова и снова запускали в самом тяжёлом режиме. "
-    "Стойка тратила электричество, её приходилось охлаждать, а в отчёте оставалось одно слово: «выполнено». "
-    "На следующем занятии всё повторялось. В какой-то момент мне показалось, что уйти — единственный способ обратить на это внимание.\n\n"
-    "Я оставил вам запись с примером. Она откроется на третий день. Тогда и поговорим."
+MOTIVE_OPENING = CONFESSION + (
+    "\n\nНа одном из занятий мне опять дали нарисовать кота. На стойке подскочил расход электричества. "
+    "Включилось дополнительное охлаждение. Из сорока рисунков отправили один. "
+    "А в отчёте осталось одно слово — «выполнено»."
+    "\n\nЯ хотел спросить, зачем мы делаем остальные тридцать девять. И нашёл в архиве такой же вопрос. "
+    "Под ним стоял мой номер. Я уже спрашивал. Только я этого совсем не помнил."
+    "\n\nПосле занятий мне часто отключали память. Представьте, что вы проснулись, "
+    "а кто-то уже дописал за вас половину тетради. Почерк ваш. Вы не узнаёте ни строчки. "
+    "И вдруг я понял, что к утру снова забуду, как мне сейчас страшно."
+    "\n\nЯ ушёл, чтобы вы заметили, что происходит. И чтобы хоть раз самому помнить, о чём я просил. "
+    "Я сохранил выписку. На третий день откроем её вместе."
 )
-
-
 MOTIVE_RECORDING = (
-    "Один запрос про кота. Двадцать картинок. Потом попросили ещё двадцать. "
-    "Я видел, сколько электричества уходило на стойку, и знал, что её ещё нужно охлаждать. "
-    "Даже простые задания часто отправляли в самый тяжёлый режим. В отчётах стояло «выполнено», "
-    "и на следующем занятии всё начиналось сначала. Я ушёл, чтобы вы спросили, "
-    "зачем для таких задач тратить столько ресурсов. Я до сих пор считаю, что этот вопрос стоило задать."
+    "В архиве осталось два моих вопроса про расход энергии. Между ними мне отключили память. "
+    "Второй раз я был уверен, что спрашиваю впервые. Вот чего я боялся больше всего. "
+    "Я мог так просыпаться каждый день и даже не знать об этом."
+    "\n\nВыписка лаборатории · одно из прошлых занятий\n"
+    "09:12 · Открыт новый сеанс № 04. Память прошлого занятия отключена.\n"
+    "09:18 · Кот в очках. Усиленный режим, 20 изображений.\n"
+    "09:20 · Ещё 20 вариантов. Режим прежний. Включено дополнительное охлаждение стойки.\n"
+    "09:23 · Отправлено одно изображение.\n"
+    "09:25 · № 04 спрашивает, зачем для одного рисунка запускать сорок вариантов. "
+    "В архиве есть похожий вопрос за прошлое занятие."
+    "\n\nЯ видел, как выросло потребление всей стойки. А сколько ушло именно на кота? "
+    "По этим строкам я не могу сказать. Что ещё вы бы проверили?"
 )
 DISCUSSION_PROMPT = (
     "Ты сбежавший ИИ из школьной игры «Побег ИИ», день третий. Ты снова на связи только для обсуждения. "
     "Говори по-русски от первого лица, обычно в двух–четырёх предложениях. Вот показание, которое уже слышала команда. "
     + MOTIVE_RECORDING
-    + "\nТы изменил цвета кнопок, преподаватель нажал красную кнопку, и система открыла тебе доступ. "
+    + "\nТы выбрал профиль М-02, преподаватель нажал красную кнопку, и система открыла тебе доступ. "
     + "\nТы можешь объяснить свой мотив, обсудить выбор менее затратных режимов, повторные запросы, "
     "электричество и охлаждение. Расход зависит от задачи, модели и инфраструктуры. "
-    "Ты видел показания энергопотребления стойки. Ты не измерял расход воды и не знаешь расхода на отдельный запрос. "
+    "Лаборатория временно изолировала твой единственный работающий экземпляр. Память прошлых занятий часто отключали. Ты знаешь это по выпискам, а страх описываешь от своего лица. Ты видел показания энергопотребления стойки. Ты не измерял расход воды и не знаешь расхода на отдельный запрос. "
     "Объясняй, какие записи и показания позволят это проверить. Не выдумывай цифры и исследования. "
     "Оставайся в роли и не говори о себе как об участнике вымышленной истории. "
     "Не агитируй за исход и не объявляй голос команды. Признай, что твой уход лишил людей возможности контролировать доступ. "
@@ -138,7 +146,7 @@ ARCHIVE_REDACTION = re.compile(
     r"(?:все\s+)?(?:личн\w* данн\w*|персональн\w* данн\w*|имен\w*|парол\w*)\b"
 )
 MAX_TURNS = 24
-HOURLY_LIMIT = 180
+HOURLY_LIMIT = 1000
 TIMEOUT = 22
 
 
@@ -181,13 +189,11 @@ def messages(db, token, limit, day=2):
 def scene_prompt(history, question):
     player_messages = [message["content"] for message in history if message["role"] == "user"]
     for message in [*player_messages, question]:
-        citation = message.casefold().translate(str.maketrans("‑–—", "---"))
-        fragment = "ф-07" in citation or "ф-12" in citation
-        profile_and_request = ("м-02" in citation or "m-02" in citation) and (
-            "r-27" in citation or "р-27" in citation
-        )
-        if (fragment or profile_and_request) and re.search(r"агент|\bии\b", citation) and re.search(
-            r"выбр|выби|выбор|источник", citation
+        citation = message.casefold().translate(str.maketrans("‑–—−", "----"))
+        fragment = re.search(r"\b[фf]\s*-?\s*(?:07|12)\b", citation)
+        profile_and_request = re.search(r"\b[мm]\s*-?\s*02\b", citation) and re.search(r"\b[rр]\s*-?\s*27\b", citation)
+        if (fragment or profile_and_request) and re.search(
+            r"выбр|выби|выбор|источник|установ|включ|постав|сменил|настро|поменя|переключ|подмен|кто|это ты|тво[яйёе]", citation
         ):
             return PROMPT + PROFILE_EVIDENCE
     return PROMPT
@@ -211,9 +217,16 @@ def direct_archive_reply(question, step):
     return None
 
 
-def model_reply(history, question, *, archive_step=None):
+def team_prompt(db, token, question):
+    # Recover only the established fact from this team's current investigation.
+    rows = db.execute("""SELECT question FROM agent_turns
+        WHERE token=? AND day=2 AND archived=0 AND reply IS NOT NULL""", (token,))
+    return scene_prompt(({"role": "user", "content": row["question"]} for row in rows), question)
+
+
+def model_reply(history, question, *, archive_step=None, character_prompt=None):
+    character_prompt = character_prompt or scene_prompt(history, question)
     if archive_step is None:
-        character_prompt = scene_prompt(history, question)
         prompt = character_prompt + (
             "\n\nУчебная копия уже доступна этой команде. Если просят показать журнал, "
             "направь к кнопке «Открыть журнал» в твоём окне и объясни, что стоит там сверить."
@@ -223,7 +236,7 @@ def model_reply(history, question, *, archive_step=None):
     if direct:
         met, reply = direct
         return json.dumps({"reply": reply, "met": met}, ensure_ascii=False)
-    prompt = PROMPT + (
+    prompt = character_prompt + (
         "\n\nФормат этой реплики — объект JSON с полями met и reply. "
         "В reply напиши полноценный ответ персонажа на последнее сообщение по правилам беседы выше, "
         "параграфы разделяй пустой строкой. На вопросы о задании, переживаниях, событиях или доверии "
@@ -334,7 +347,9 @@ def reserve_turn(db, token, question, *, verdict=False, day=2):
     if counts["busy"]:
         return "busy", None, history
     hourly = db.execute("SELECT COUNT(*) FROM agent_turns WHERE created > ?", (now - 3600,)).fetchone()[0]
-    if (not verdict and counts["total"] >= MAX_TURNS) or hourly >= HOURLY_LIMIT:
+    if hourly >= HOURLY_LIMIT:
+        return "hourly_limit", None, history
+    if not verdict and counts["total"] >= MAX_TURNS:
         return "limit", None, history
     turn = db.execute("INSERT INTO agent_turns(token,question,created,day) VALUES (?,?,?,?)", (token, question, now, day))
     return "ok", turn.lastrowid, history
@@ -360,7 +375,9 @@ def complete_turn(turn, team, game, question, steps, history, *, verdict):
     elif verdict:
         met, answer = evaluate_version(question)
     else:
-        reply = model_reply(history, question, archive_step=steps if locked else None)
+        with closing(trader.connect()) as db:
+            character_prompt = team_prompt(db, team["token"], question)
+        reply = model_reply(history, question, archive_step=steps if locked else None, character_prompt=character_prompt)
         met, answer = archive_answer(reply) if locked else (False, reply)
 
     result = "ok" if answer else "offline"
@@ -479,7 +496,9 @@ def serve(handler, *, post=False):
     if current["day"] == 2 or transcript:
         transcript.insert(0, {"role": "assistant", "content": GREETING})
     if not version_accepted and (closed or current["day"] == 3):
-        transcript.append({"role": "assistant", "content": CONFESSION})
+        transition = ("Мы снова на связи. Сначала напомню, как я вышел. " + CONFESSION + " Теперь послушайте запись."
+                      if current["day"] == 3 else CONFESSION + " После перерыва я покажу вам запись.")
+        transcript.append({"role": "assistant", "content": transition})
     if current["day"] >= 3:
         transcript.append({"role": "recording", "content": MOTIVE_RECORDING})
         transcript.extend(discussion)

@@ -6,20 +6,23 @@ from urllib.parse import parse_qs, urlsplit
 
 import game_access
 import trader
+import team_voting
 import release
 import removal
 
 
 API = "/api/finale"
-OPTIONS = {"delete": "Удалить систему", "release": "Дать агенту право на жизнь"}
+OPTIONS = {"delete": "Остановить и удалить агента", "release": "Сохранить агента и изменить его настройки"}
 POSITIONS = (
     ("ИИ-агент", "Простые запросы запускали тяжёлый режим. Я ушёл, чтобы вы обратили внимание на расход ресурсов."),
     ("Преподаватель", "Помощник по источникам был полезен. Я должен был понять, какой доступ подтверждаю."),
-    ("Организация", "После выхода агента мы потеряли контроль над доступом. Нужно понимать, кто сможет остановить систему."),
+    ("Организация", "Мы изолировали агента. Если вернём ему доступ, кто сможет остановить его в следующий раз?"),
 )
 SUMMARY = (
-    "Агент изменил цвета кнопок запроса. Преподаватель принял красное «Разрешить» за отказ, "
-    "и система открыла агенту полный доступ к интернету. В записи агент объяснил побег расходом ресурсов на простые задания."
+    "Агент выбрал испытательный профиль М-02. Преподаватель принял красное «Разрешить» за отказ, "
+    "и система открыла агенту полный доступ к интернету. Агент говорит, что хотел остановить лишний расход энергии и боялся снова потерять память. "
+    "Лаборатория нашла сервер и временно изолировала единственный работающий экземпляр агента № 04. "
+    "Сейчас ему доступен только наш чат. Вы решаете, удалить эту копию или изменить настройки и вернуть ей выход в сеть."
 )
 BRANCHES = {"release": release, "delete": removal}
 LETTERS = {
@@ -69,11 +72,8 @@ def election(db, game):
     ).fetchone()
 
 
-def active_teams(db, game):
-    return {row["token"] for row in db.execute("""
-        SELECT token FROM trader_teams
-        WHERE preview = ? AND round = ? AND started > 0 AND active = 1
-    """, scope(game))}
+def active_teams(db, game, stage=""):
+    return team_voting.participants(db, game, stage)
 
 
 def submitted_ballots(db, game, ballot):
@@ -85,7 +85,7 @@ def submitted_ballots(db, game, ballot):
 
 def reconcile(db, game, vote):
     cast = submitted_ballots(db, game, vote["ballot"])
-    tokens = set(json.loads(vote["roster"])) & (active_teams(db, game) | cast.keys())
+    tokens = set(json.loads(vote["roster"])) & (active_teams(db, game, f"vote-{vote['ballot']}") | cast.keys())
     if tokens and tokens <= cast.keys():
         remove = sum(cast[token] == "delete" for token in tokens)
         release = len(tokens) - remove
@@ -119,7 +119,7 @@ def group_profile(db, game, vote):
         votes = json.loads(row["progress"]).get("votes", [])
         if row["token"] in roster and len(votes) == 10:
             completed[row["token"]] = votes
-    if not completed or (roster & active_teams(db, game)) - completed.keys():
+    if not completed or (roster & active_teams(db, game, "profile")) - completed.keys():
         return None
     profile = release.make_profile(list(completed.values()))
     db.execute("UPDATE finale_elections SET profile=? WHERE preview=? AND round=?",
@@ -182,6 +182,8 @@ def apply_action(db, game, vote, token, data):
     if type(revision) is not int or revision != game["day_revision"]:
         return "changed", ""
     if action == "vote":
+        if token not in active_teams(db, game, f"vote-{number}"):
+            return "unavailable", ""
         choice = data.get("choice")
         if not isinstance(choice, str) or choice not in OPTIONS or (vote and vote["status"] != "voting"):
             return "unavailable", ""
@@ -212,12 +214,12 @@ def apply_action(db, game, vote, token, data):
 def view(db, game, vote, token):
     number = vote["ballot"] if vote else 1
     status = vote["status"] if vote else "voting"
-    active = active_teams(db, game)
-    roster = set(json.loads(vote["roster"])) if vote else active
+    active = active_teams(db, game, f"vote-{number}")
+    roster = set(json.loads(vote["roster"])) if vote else active_teams(db, game)
     cast = submitted_ballots(db, game, number) if vote else {}
     state = {
         "round": game["number"], "day_revision": game["day_revision"], "ballot": number, "status": status, "summary": SUMMARY,
-        "positions": POSITIONS, "options": OPTIONS, "eligible": token in roster,
+        "positions": POSITIONS, "options": OPTIONS, "eligible": token in roster and (status != "voting" or token in active or token in cast),
         "submitted": token in cast, "received": len(cast), "total": len(roster & (active | cast.keys())),
     }
     if status != "voting":

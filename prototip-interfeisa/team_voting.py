@@ -19,7 +19,7 @@ KEYS = {
 PICKS = 5
 PASS = 4
 RETRY_PRODUCT = 3
-FIRST_ACT_TEST_TEAMS = 3
+
 
 
 @dataclass(frozen=True)
@@ -32,10 +32,15 @@ class Progress:
     matches: int
     closed: bool
     retry: str
+    disputed: tuple = ()
+    slots: int = 0
+    runoff: int = 0
+    voted: bool = False
+    waiting_lock: bool = False
 
     @property
     def passed(self):
-        return self.closed and self.matches >= PASS
+        return self.closed and not self.disputed and self.matches >= PASS
 
     @property
     def can_vote(self):
@@ -43,7 +48,7 @@ class Progress:
 
     @property
     def can_retry(self):
-        return self.eligible and self.closed and not self.passed and self.retry == "open"
+        return self.eligible and self.closed and not self.disputed and not self.passed and self.retry == "open"
 
 
 def initialize(db):
@@ -70,8 +75,12 @@ def scope(game, kind):
     return game["preview"], game["number"], kind
 
 
-def test_team_count(game):
-    return FIRST_ACT_TEST_TEAMS if not game["preview"] else 0
+def participants(db, game, stage=""):
+    return {row["token"] for row in db.execute("""
+        SELECT token FROM trader_teams WHERE preview=? AND round=? AND active=1
+        AND nickname IS NOT NULL AND (started>0 OR ?)
+        AND (?='' OR skip_stage<>?)
+    """, (game["preview"], game["number"], game["locked"], stage, stage))}
 
 
 def frozen_roster(db, game, kind):
@@ -85,18 +94,10 @@ def roster(db, game, kind):
     frozen = frozen_roster(db, game, kind)
     if frozen is not None:
         return frozen, True
-    rows = db.execute("""
-        SELECT token FROM trader_teams
-        WHERE preview = ? AND round = ? AND started > 0 AND active = 1
-    """, scope(game, kind)[:2])
-    active = {row["token"] for row in rows}
-    if kind == "photo" and test_team_count(game):
-        post_roster = frozen_roster(db, game, "post")
-        if not post_roster:
-            return set(), False
-        eligible = post_roster & (active | ballots(db, game, kind, post_roster).keys())
-        return eligible or active, False
-    return active, False
+    if kind == "photo" and not game["preview"] and not frozen_roster(db, game, "post"):
+        return set(), False
+    active = participants(db, game)
+    return participants(db, game, kind) | ballots(db, game, kind, active).keys(), False
 
 
 def ballots(db, game, kind, tokens):
@@ -117,32 +118,72 @@ def progress(db, game, kind, token=None):
     order = db.execute("""
         SELECT status FROM trader_orders WHERE token = ? AND product = ?
     """, (token, RETRY_PRODUCT)).fetchone() if kind == "photo" and token in tokens else None
-    total = test_team_count(game) if not closed and (kind == "post" or not tokens) else 0
+    disputed, slots, voted = (), 0, False
+    turn = game["runoff"]
+    if closed and kind == "photo" and not game["preview"]:
+        cutoff = leaders[-1][1]
+        tied = tuple(sorted(n for n, count in counts.items() if count == cutoff))
+        fixed = [row for row in leaders if row[1] > cutoff]
+        slots = PICKS - len(fixed)
+        if len(tied) > slots:
+            stage = f"tie-{turn}"
+            frozen = frozen_roster(db, game, stage)
+            voters = frozen or participants(db, game, stage)
+            extra = ballots(db, game, stage, frozen or participants(db, game))
+            voters.update(extra)
+            tally = Counter({n: 0 for n in tied})
+            for choices in extra.values():
+                tally.update(choices)
+            ranked = sorted(tied, key=lambda n: -tally[n])
+            if not extra or voters - extra.keys() or tally[ranked[slots-1]] == tally[ranked[slots]]:
+                disputed = tied
+                voted = token in extra
+                tokens, votes = voters, extra
+                leaders = tuple(fixed)
+            else:
+                leaders = tuple(fixed + [(n, cutoff) for n in ranked[:slots]])
     return Progress(
-        total or len(tokens),
-        len(votes), frozenset(votes.get(token, ())), token in tokens,
+        len(tokens), len(votes), frozenset(votes.get(token, ())), token in tokens,
         leaders, sum(number in KEYS[kind] for number, _ in leaders), closed,
-        order["status"] if order else "",
+        order["status"] if order else "", disputed, slots, turn, voted, not game["locked"] and not game["preview"],
     )
 
 
 def finalize(db, game, kind):
-    tokens, closed = roster(db, game, kind)
-    if not tokens or closed:
+    if not game["preview"] and not game["locked"]:
         return
-    votes = ballots(db, game, kind, tokens)
-    limit = test_team_count(game)
-    if kind == "post" and limit:
-        if len(votes) < limit:
-            return
-        tokens = set(list(votes)[:limit])
-    if tokens <= votes.keys():
+    tokens, closed = roster(db, game, kind)
+    if not closed and tokens and tokens <= ballots(db, game, kind, tokens).keys():
         db.execute("""
             INSERT INTO voting_rosters (preview, round, kind, tokens) VALUES (?, ?, ?, ?)
         """, (*scope(game, kind), json.dumps(sorted(tokens))))
+    if kind == "photo":
+        state = progress(db, game, kind)
+        stage = f"tie-{state.runoff}"
+        if state.closed and not state.disputed and not frozen_roster(db, game, stage):
+            extra = ballots(db, game, stage, participants(db, game))
+            if extra:
+                db.execute("INSERT INTO voting_rosters VALUES (?,?,?,?)",
+                           (*scope(game, stage), json.dumps(sorted(extra))))
+        if state.disputed and state.total and state.submitted == state.total:
+            db.execute("UPDATE game_rounds SET runoff=runoff+1 WHERE preview=?", (game["preview"],))
+
+
+def submit_runoff(db, game, token, values, attempt):
+    state = progress(db, game, "photo", token)
+    allowed = {str(n) for n in state.disputed}
+    if (not allowed or not state.eligible or state.voted or attempt != f"tie-{state.runoff}"
+            or len(values) != state.slots or len(set(values)) != state.slots or not set(values) <= allowed):
+        return "unavailable"
+    db.execute("INSERT INTO team_ballots VALUES (?,?,?,?,?)",
+               (*scope(game, attempt), token, json.dumps(list(map(int, values)))))
+    finalize(db, game, "photo")
+    return "submitted"
 
 
 def submit(db, game, kind, token, values, attempt):
+    if kind == "photo" and attempt.startswith("tie-"):
+        return submit_runoff(db, game, token, values, attempt)
     possible = {str(number): number for number in OPTIONS[kind]}
     selected = {possible[value] for value in values if value in possible}
     if len(values) != PICKS or len(selected) != PICKS:
@@ -157,6 +198,7 @@ def submit(db, game, kind, token, values, attempt):
         finalize(db, game, kind)
         return "submitted"
     if attempt == "2" and kind == "photo" and state.can_retry:
+        db.execute("UPDATE game_rounds SET runoff=runoff+1 WHERE preview=?", (game["preview"],))
         db.execute("""
             UPDATE trader_orders SET status = 'used'
             WHERE token = ? AND product = ? AND status = 'open'

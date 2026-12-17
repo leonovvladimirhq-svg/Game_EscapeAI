@@ -110,6 +110,13 @@ function teamEntry(team, scenario) {
         "host-award", {...data, source: "photo"}, {disabled: team.rewards.includes("photo")}),
     );
   }
+  if (state.stage) {
+    wallet.append(control(team.ready ? "Готово" : team.skipped ? "Пропускает этап" : "Пропустить этап",
+      "host-skip", {...data, stage: state.stage}, {
+        disabled: team.ready || team.skipped,
+        confirmText: `Не ждать команду «${team.nickname}» на этапе «${state.stage_label}»? В следующем этапе она снова участвует.`,
+      }));
+  }
   wallet.append(remove);
   item.append(wallet);
   if (scenario && team.phase !== "setup") {
@@ -155,6 +162,11 @@ function renderFinale(finale) {
 
 function render(updated) {
   state = updated;
+  byId("registration").textContent = (state.locked ? "Запись закрыта" : "Запись открыта") + " · команд " + state.teams.length;
+  byId("lock-teams").hidden = state.locked;
+  byId("lock-teams").disabled = !state.teams.length;
+  const waiting = state.teams.filter(t => !t.ready && !t.skipped);
+  byId("stage-info").textContent = state.stage_label + (state.stage && waiting.length ? " · ждём " + waiting.map(t => t.nickname).join(", ") : "");
   const scenario = state.day === 2 && !state.break_until;
   byId("host-session").textContent = `Основная сессия №${state.round}`;
   startBreak.hidden = !state.can_start_break;
@@ -173,7 +185,7 @@ function render(updated) {
   progress.textContent = `Версии зачтены у ${playing.filter((team) => team.version_accepted).length} из ${playing.length} команд. Готовы к переходу — ${playing.filter((team) => team.third_ready).length}.`;
   document.title = state.pending.length ? `(${state.pending.length}) Панель ведущего — Побег ИИ` : "Панель ведущего — Побег ИИ";
 
-  const nextSignature = JSON.stringify([state.round, scenario, state.pending, state.teams, state.finale]);
+  const nextSignature = JSON.stringify([state.round, state.stage, scenario, state.pending, state.teams, state.finale]);
   if (nextSignature === signature) return;
   renderFinale(state.finale);
   signature = nextSignature;
@@ -227,6 +239,10 @@ async function request(action, data) {
     connectionLost = false;
     if (!data) return;
     const messages = {
+      locked: "Состав зафиксирован до сброса сессии.",
+      roster_changed: "Список изменился. Проверьте команды и подтвердите ещё раз.",
+      skipped: "Команда пропускает только текущий этап.",
+      last_team: "На этапе должна остаться хотя бы одна команда.",
       ok: "Началась новая сессия.",
       opened: "Предмет открыт этой команде.",
       rewarded: "Команда получила планку ОЗУ.",
@@ -299,3 +315,9 @@ dayDialog.addEventListener("close", () => {
 });
 setInterval(() => request("host-state"), 2000);
 setInterval(updatePhase, 1000);
+
+byId("lock-teams").addEventListener("click", () => {
+  const ids = state.teams.map(t => t.team).sort((a,b) => a-b);
+  if (confirm(`Закрыть запись до сброса сессии? В игре останутся команды: ${state.teams.map(t => t.nickname).join(", ")}.`))
+    request("host-lock", {teams: ids});
+});

@@ -68,6 +68,23 @@ def render(query, preview, state, round_number, day_revision, status, standings,
     grid = f'<div class="gallery-grid">{"".join(cards)}</div>'
     credits_url = f"{gallery_url}{'&amp;' if preview else '?'}credits=1"
     navigation = f'<p><a href="{evidence_url}">К уликам</a> · <a href="{credits_url}">Источники и права</a></p>'
+    if state.disputed:
+        if state.voted or not state.eligible:
+            return (f'{navigation}<p data-waiting-for-votes>Спорные кадры. Ждём итогов дополнительного тура. '
+                    f'Голосов получено {state.submitted} из {state.total}.</p>')
+        options = "".join(f'<article class="gallery-card">{image(n, FRAMES[n])}'
+                          f'<label><input type="checkbox" name="choice" value="{n}"> Кадр №{n}</label></article>'
+                          for n in state.disputed)
+        return f"""
+            <h3>Спорные кадры · тур {state.runoff + 1}</h3>
+            <p>На границе пятёрки поровну голосов. Обсудите эти кадры. Осталось выбрать {state.slots}.</p>
+            <form action="/messenger/photo{suffix}" method="post" data-ballot data-slots="{state.slots}">
+              <input type="hidden" name="round" value="{round_number}">
+              <input type="hidden" name="day_revision" value="{day_revision}">
+              <input type="hidden" name="attempt" value="tie-{state.runoff}">
+              <div class="gallery-grid">{options}</div>
+              <div class="vote-bar"><button type="submit">Отправить выбор команды</button> <span data-pick-count></span></div>
+            </form>"""
     if state.passed:
         channel = (f'<p><a class="action" href="/messenger/channel{suffix}">Открыть закрытый канал</a></p>'
                    if started else "")

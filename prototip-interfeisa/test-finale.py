@@ -16,6 +16,8 @@ import finale
 import release
 import removal
 import trader
+import team_voting
+from urllib.parse import urlencode
 
 
 class QuietHandler(app.DesktopHandler):
@@ -56,6 +58,103 @@ class Finale(unittest.TestCase):
             response = conn.getresponse()
             self.assertEqual(response.status, 200)
             return json.load(response)
+
+    def host(self, action, **data):
+        with self.db:
+            return trader.host_view(self.db, self.game(), "host-" + action,
+                                    dict(round=1, day_revision=self.game()["day_revision"], **data))
+
+    def form(self, token, route, choices=(), attempt="1"):
+        headers = {"Cookie": "gameai_team=" + token, "Content-Type": "application/x-www-form-urlencoded"}
+        with closing(HTTPConnection("127.0.0.1", self.server.server_port, timeout=10)) as conn:
+            body = urlencode(dict(round=1, day_revision=self.game()["day_revision"], choice=choices,
+                                  attempt=attempt), doseq=True)
+            conn.request("POST", "/messenger/" + route, body, headers)
+            response = conn.getresponse()
+            self.assertEqual(response.status, 303)
+            self.assertNotIn("unavailable", response.getheader("Location"))
+            path = response.getheader("Location")
+        with closing(HTTPConnection("127.0.0.1", self.server.server_port, timeout=10)) as conn:
+            conn.request("GET", path, headers={"Cookie": "gameai_team=" + token})
+            response = conn.getresponse()
+            self.assertEqual(response.status, 200)
+            return response.read().decode()
+
+    def test_roster_runoff_and_readiness(self):
+        self.host("set-day", day=3, target=1)
+        for t in "abc":
+            self.assertIn("закроет запись", self.form(t, "vote", range(1, 6)))
+        self.assertEqual(self.host("lock", teams=[1, 2])["result"], "roster_changed")
+        self.assertEqual(self.host("lock", teams=[1, 2, 3])["stage"], "photo")
+        self.assertEqual(self.request("d", dict(nickname="Новая"), "/api/trader/name")["result"], "locked")
+        for t, pair in zip("abc", [(2, 14), (2, 1), (16, 17)]):
+            page = self.form(t, "photo", [3, 7, 9, *pair])
+        self.assertIn("Спорные кадры", page)
+        self.assertIn('data-slots="1"', page)
+        self.assertNotIn('value="16" checked', page)
+        for t, n in zip("abc", (1, 14, 17)):
+            page = self.form(t, "photo", [n], "tie-0")
+        self.assertIn("тур 2", page)
+        for t in "abc":
+            page = self.form(t, "photo", [14], "tie-1")
+        self.assertIn("Открыть закрытый канал", page)
+        self.assertIn("Ждём остальные", self.form("a", "finish-day"))
+        self.form("b", "finish-day")
+        self.assertFalse(self.game()["day_ended"])
+        self.assertTrue(self.host("skip", team=3, stage="first_ready")["break_until"])
+        self.assertFalse(self.host("reset")["locked"])
+
+    def test_four_teams_and_stage_skip(self):
+        self.host("set-day", day=3, target=1)
+        self.request("d", dict(nickname="Четвёртая"), "/api/trader/name")
+        self.host("lock", teams=[1, 2, 3, 4])
+        for token in "abc":
+            self.form(token, "vote", range(1, 6))
+        self.assertEqual(self.host("state")["stage"], "post")
+        self.assertEqual(self.host("skip", team=4, stage="post")["stage"], "photo")
+        self.assertEqual(self.host("skip", team=1, stage="post")["result"], "day_changed")
+        self.assertEqual(team_voting.progress(self.db, self.game(), "photo").total, 4)
+
+    def test_limit_and_recording(self):
+        with self.db:
+            self.db.executemany("INSERT INTO agent_turns(token,question,created) VALUES('b','?',?)",
+                                [(time.time(),)]*999)
+            self.assertEqual(agent_chat.reserve_turn(self.db, "a", "Вопрос")[0], "ok")
+            self.assertEqual(agent_chat.reserve_turn(self.db, "c", "Вопрос")[0], "hourly_limit")
+        messages = self.request("c", path="/api/agent")["messages"]
+        self.assertNotIn("завтра", str(messages))
+        self.assertIn("память", messages[-1]["content"])
+
+    def test_timeout(self):
+        self.host("set-day", day=3, target=1)
+        for day in (1, 2):
+            start = self.game()["day_started"]
+            with patch.object(trader.time, "time", return_value=start+trader.DAY+1):
+                trader.advance_after_night()
+            self.assertEqual(self.game()["day_ended"], start+trader.DAY)
+            with patch.object(trader.time, "time", return_value=start+trader.DAY+trader.NIGHT+1):
+                trader.advance_after_night()
+            self.assertEqual(self.game()["day"], day+1)
+
+    def test_team_memory(self):
+        self.host("set-day", day=3, target=2)
+        with self.db:
+            for question in ["Ф-07. Ты выбрал профиль?"] + ["И что потом?"]*7:
+                self.db.execute("INSERT INTO agent_turns(token,question,reply,created) VALUES('a',?,'Да',1)", (question,))
+        self.assertIn(agent_chat.PROFILE_EVIDENCE, agent_chat.team_prompt(self.db, "a", "Почему?"))
+        self.assertNotIn(agent_chat.PROFILE_EVIDENCE, agent_chat.team_prompt(self.db, "b", "Почему?"))
+        self.host("set-day", day=2, target=2)
+        self.assertNotIn(agent_chat.PROFILE_EVIDENCE, agent_chat.team_prompt(self.db, "a", "Почему?"))
+
+    def test_skip_vote_and_profile(self):
+        self.host("skip", team=3, stage="vote-1")
+        self.vote("a", "release")
+        self.assertEqual(self.vote("b", "release")["winner"], "release")
+        self.assertTrue(self.request("c")["eligible"])
+        self.train("a")
+        self.host("skip", team=2, stage="profile")
+        self.host("skip", team=3, stage="profile")
+        self.assertEqual(self.request("a")["task"]["profile"]["teams"], 1)
 
     def test_second_day(self):
         with self.db:
