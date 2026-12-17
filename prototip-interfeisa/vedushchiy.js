@@ -111,7 +111,7 @@ function teamEntry(team, scenario) {
     );
   }
   if (state.stage) {
-    wallet.append(control(team.ready ? "Готово" : team.skipped ? "Пропускает этап" : "Пропустить этап",
+    wallet.append(control(team.ready ? "Готово" : team.skipped ? "Не ждём" : "Не ждать команду",
       "host-skip", {...data, stage: state.stage}, {
         disabled: team.ready || team.skipped,
         confirmText: `Не ждать команду «${team.nickname}» на этапе «${state.stage_label}»? В следующем этапе она снова участвует.`,
@@ -133,12 +133,26 @@ function teamEntry(team, scenario) {
   return item;
 }
 
+let updatedAt = 0;
 function updatePhase() {
   if (!state) return;
-  const remaining = Math.max(0, Math.ceil((state.break_until ?? 0) - Date.now() / 1000));
-  const time = `${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, "0")}`;
-  byId("host-phase").textContent = state.break_until ? `Перерыв · ${time}` : `День ${state.day} из 3`;
+  const night = !!state.break_until;
+  const seconds = night ? state.break_until - Date.now()/1000 :
+    state.seconds - (state.paused ? 0 : (performance.now()-updatedAt)/1000);
+  const left = Math.max(0, Math.ceil(seconds));
+  const clock = Math.floor(left/60) + ":" + String(left%60).padStart(2,"0");
+  const phase = byId("host-phase");
+  const active = state.seconds !== null && !night;
+  const warning = active && !state.paused && left <= 600;
+  phase.dataset.alert = warning ? (left <= 300 ? "urgent" : "soon") : "";
+  phase.textContent = night ? "Перерыв · " + clock :
+    "День " + state.day + " из 3 · " + (!active ? "Ждём начала" :
+    (state.paused ? "Пауза · " : warning ? "Осталось " : "") + clock);
+  byId("timer-toggle").hidden = byId("timer-extra").hidden = !active;
+  byId("timer-toggle").textContent = state.paused ? "Продолжить отсчёт" : "Пауза";
 }
+byId("timer-toggle").onclick = () => request(state.paused ? "host-resume" : "host-pause", {day:state.day});
+byId("timer-extra").onclick = () => request("host-extend", {day:state.day});
 
 function renderFinale(finale) {
   const holder = byId("host-finale");
@@ -149,7 +163,7 @@ function renderFinale(finale) {
   const table = element("table", "");
   table.createCaption().textContent = removal ? "Управление сервером" : "Системные настройки агента";
   const row = table.createTHead().insertRow();
-  const stages = removal ? ["Сервер", "Файлы", "Процессы"] : ["Модели", "Навыки", "Ответы"];
+  const stages = removal ? ["Сервер", "Файлы", "Процессы"] : ["Модели", "Навыки", "Память", "Ответы"];
   for (const title of ["Команда", ...stages]) row.append(element("th", title));
   const body = table.createTBody();
   for (const entry of finale.teams) {
@@ -162,6 +176,7 @@ function renderFinale(finale) {
 
 function render(updated) {
   state = updated;
+  updatedAt = performance.now();
   byId("registration").textContent = (state.locked ? "Запись закрыта" : "Запись открыта") + " · команд " + state.teams.length;
   byId("lock-teams").hidden = state.locked;
   byId("lock-teams").disabled = !state.teams.length;
@@ -239,9 +254,12 @@ async function request(action, data) {
     connectionLost = false;
     if (!data) return;
     const messages = {
+      paused: "Таймер на паузе. Задания доступны.",
+      resumed: "Отсчёт продолжен.",
+      extended: "Всем добавлено 5 минут.",
       locked: "Состав зафиксирован до сброса сессии.",
       roster_changed: "Список изменился. Проверьте команды и подтвердите ещё раз.",
-      skipped: "Команда пропускает только текущий этап.",
+      skipped: "Остальные могут продолжить. Прогресс команды сохранён.",
       last_team: "На этапе должна остаться хотя бы одна команда.",
       ok: "Началась новая сессия.",
       opened: "Предмет открыт этой команде.",

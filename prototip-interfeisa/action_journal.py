@@ -47,15 +47,19 @@ EPISODE_FRAGMENTS = [row for row in FRAGMENTS if row[0] in EPISODE_REFS]
 
 def render(records, fragments, title, *, teacher_hint=False):
     rows = []
+    known = {ref for ref, _, _ in fragments}
     for stamp, source, note in records:
+        text = re.sub(r"Ф-\d+", lambda m: (
+            f'<button type="button" data-fragment="copy-{m[0]}">{m[0]}</button>'
+            if m[0] in known else m[0]), escape(note))
         missing = ' data-missing' if "[утрачено" in note else ""
         rows.append(
             f'<tr data-source="{SOURCE_CODES[source]}"{missing}><td>{stamp}</td>'
-            f'<td>{source}</td><td>{escape(note)}</td></tr>'
+            f'<td>{source}</td><td>{text}</td></tr>'
         )
     scraps = []
     for ref, source, note in fragments:
-        scraps.append(f"<li><b>{escape(ref)}</b> · {escape(source)}<p>{escape(note)}</p></li>")
+        scraps.append(f"<li tabindex=\"-1\" id=\"copy-{ref}\"><b>{escape(ref)}</b> · {escape(source)}<p>{escape(note)}</p></li>")
     filters = "".join(f'<option value="{code}">{label}</option>' for code, label in SOURCES.items())
     teacher = ""
     if teacher_hint:

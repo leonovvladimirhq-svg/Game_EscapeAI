@@ -116,3 +116,8 @@
 .host-dialog p { color: var(--muted); }
 @media (max-width: 740px) { .host-columns { grid-template-columns: 1fr; } }
 @media (max-width: 470px) { .host-days { grid-template-columns: 1fr; } }
+
+#host-phase { font: bold 1.24rem monospace; color:#84f7dc; font-variant-numeric:tabular-nums }
+#host-phase[data-alert="soon"] { color:#ffd280 }
+#host-phase[data-alert="urgent"] { color:#ff989d; text-shadow:0 0 15px #fd40504a }
+#timer-toggle, #timer-extra { border-color:#52c3b0; color:#98ffe9; background:#102930 }

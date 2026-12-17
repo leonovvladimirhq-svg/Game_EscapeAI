@@ -15,6 +15,10 @@
   let loadedView;
   let activeRequest;
 
+  function normalize(value) {
+    return value.toLowerCase().replace(/([rрmмfф])\s*[-‐‑–—−]?\s*(\d+)/gu,
+      (_, letter, digits) => ({р:"r",м:"m",ф:"f"}[letter] || letter) + digits);
+  }
   function bindFilters() {
     const search = content.querySelector('input[type="search"]');
     const source = content.querySelector("select");
@@ -22,10 +26,10 @@
     const scroll = content.querySelector(".journal-scroll");
     const count = content.querySelector(".journal-count");
     const rows = [...content.querySelectorAll("tbody tr")];
-    const texts = rows.map((row) => row.textContent.toLocaleLowerCase("ru"));
+    const texts = rows.map((row) => normalize(row.textContent));
 
     function filter() {
-      const term = search.value.trim().toLocaleLowerCase("ru");
+      const term = normalize(search.value.trim());
       let shown = 0;
       rows.forEach((row, index) => {
         row.hidden = (source.value !== "" && row.dataset.source !== source.value)
@@ -37,6 +41,21 @@
       count.textContent = `Найдено ${shown} из ${rows.length}`;
     }
 
+    scroll.addEventListener("click", event => {
+      const link = event.target.closest("[data-fragment]");
+      if (!link) return;
+      const item = document.getElementById(link.dataset.fragment);
+      if (!item) return;
+      const details = item.closest("details");
+      details.open = true;
+      item.focus();
+      item.scrollIntoView({block:"nearest"});
+      item.querySelector("button")?.remove();
+      const back = document.createElement("button");
+      back.textContent = "Вернуться к записи";
+      back.onclick = () => { details.open = false; link.focus(); link.scrollIntoView({block:"center"}); };
+      item.append(back);
+    });
     search.addEventListener("input", filter);
     source.addEventListener("change", filter);
     missing.addEventListener("change", filter);

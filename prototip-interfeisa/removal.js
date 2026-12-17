@@ -286,7 +286,7 @@
       el(main, "h3", name + "  ·  Разобрано " + solved.length + "/" + flows.length);
       el(main, "article", steps.join("  →  "));
       if (!solved.includes(selected)) {
-        for (const [value, title] of [["agent", "ИИ-агент"], ["script", "Декорация"]]) {
+        for (const [value, title] of [["agent", "ИИ-агент"], ["script", "Программа по заданному сценарию"]]) {
           button(main, title, () => send({op: "classify", i: selected, value}));
         }
       }

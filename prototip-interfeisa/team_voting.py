@@ -125,7 +125,11 @@ def progress(db, game, kind, token=None):
         tied = tuple(sorted(n for n, count in counts.items() if count == cutoff))
         fixed = [row for row in leaders if row[1] > cutoff]
         slots = PICKS - len(fixed)
-        if len(tied) > slots:
+        certain = sum(n in KEYS[kind] for n, _ in fixed)
+        good = len(set(tied) & KEYS[kind])
+        least = certain + max(0, slots - (len(tied) - good))
+        most = certain + min(slots, good)
+        if len(tied) > slots and least < PASS <= most:
             stage = f"tie-{turn}"
             frozen = frozen_roster(db, game, stage)
             voters = frozen or participants(db, game, stage)

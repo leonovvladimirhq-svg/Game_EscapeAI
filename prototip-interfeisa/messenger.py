@@ -1,3 +1,5 @@
+from dataclasses import replace
+import hashlib
 """Мессенджер первого дня и командное голосование."""
 
 from contextlib import closing
@@ -17,6 +19,7 @@ PAGES = {
     "evidence": "Улики",
     "channel": "Закрытый канал",
     "teams": "Чат команд",
+    "news": "Объявления",
 }
 BASE = "/messenger"
 BALLOT_ROUTES = {
@@ -95,7 +98,9 @@ def submit(handler):
     redirect(handler, page, notice, preview=preview)
 
 
-def round_status(state, label, reload_url, started):
+def round_status(state, label, reload_url, started, archived=False):
+    if archived:
+        return '<p class="brief">Первый день завершён. Материалы доступны для просмотра. Голосование закрыто.</p>'
     if state.closed:
         if state.eligible or started:
             return ""
@@ -128,12 +133,12 @@ def results_html(state, kind):
           <h2 id="results-title">{title}</h2>
           <table><thead><tr><th>{heading}</th><th>Голоса команд</th><th>Доля команд</th></tr></thead>
             <tbody>{"".join(rows)}</tbody></table>
-          <p><small>{"При равенстве голосов посты упорядочены по номеру." if posts else "Доли указаны по основному голосованию. Спорные места определяет дополнительный тур."}</small></p>
+          <p><small>{"При равенстве голосов посты упорядочены по номеру." if posts else "Доли указаны по основному голосованию. Если от ничьей зависит открытие канала, проводится дополнительный тур."}</small></p>
         </section>
     """
 
 
-def investigation(state, preview, round_number, day_revision, started):
+def investigation(state, preview, round_number, day_revision, started, archived=False):
     cards = []
     for number, post in team_voting.POSTS.items():
         avatar = f'<span class="avatar tone-{number % 4}" aria-hidden="true">{number:02}</span>'
@@ -146,7 +151,7 @@ def investigation(state, preview, round_number, day_revision, started):
             card = f'<article class="post">{avatar}{content}{mark}</article>'
         cards.append(card)
     feed = f'<div class="feed">{"".join(cards)}</div>'
-    status = round_status(state, "итоги", page_url("investigation", preview), started)
+    status = round_status(state, "итоги", page_url("investigation", preview), started, archived)
     if state.can_vote:
         return f"""
             <p>Выбери пять постов, которые, по версии команды, создал ИИ. Сверь подозрительные утверждения с источниками.</p>
@@ -167,7 +172,12 @@ def investigation(state, preview, round_number, day_revision, started):
     return f"{status}{results_html(state, 'post') if state.closed else ''}{next_step}{feed}"
 
 
-def render(page, preview, query, post, photo, game, started, ready=False):
+def render(page, preview, query, post, photo, game, started, ready=False, draft_key=""):
+    archived = bool(game["day"] > 1 or game["day_ended"]) and not preview
+    if archived:
+        if post:
+            post = replace(post, eligible=False)
+        photo = replace(photo, eligible=False, disputed=(), retry="", closed=photo.closed and not photo.disputed)
     round_number = game["number"]
     day_revision = game["day_revision"]
     trial = preview == game_access.AGENT_PREVIEW
@@ -191,7 +201,7 @@ def render(page, preview, query, post, photo, game, started, ready=False):
     notice = notices.get(query.get("notice", [""])[0])
     feedback = f'<p class="feedback" role="status">{notice}</p>' if notice else ""
     if page == "investigation":
-        content = investigation(post, preview, round_number, day_revision, started)
+        content = investigation(post, preview, round_number, day_revision, started, archived)
         if trial and started:
             content = (f'<p><a class="action" href="{page_url("channel", preview)}">'
                        f'Открыть сигнал для прогона</a></p>{content}')
@@ -200,15 +210,23 @@ def render(page, preview, query, post, photo, game, started, ready=False):
             '<p>Команды ищут пять изображений ИИ. По итогам голосования может открыться закрытый канал.</p>'
             f'<p><a class="action" href="{page_url("gallery", preview)}">Открыть фотогалерею</a></p>'
         )
-    elif page == "gallery" and not preview and not post.closed:
+    elif page == "gallery" and not preview and not archived and not post.closed:
         content = (
             f'<p>Фотогалерея откроется после голосования за посты.</p>'
             f'<p><a class="action" href="{page_url("investigation", preview)}">К расследованию</a></p>'
         )
     elif page == "gallery":
-        status = round_status(photo, "итоги", page_url("gallery", preview), started)
+        status = round_status(photo, "итоги", page_url("gallery", preview), started, archived)
         standings = results_html(photo, "photo") if photo.closed and not photo.disputed else ""
         content = photo_gallery.render(query, preview, photo, round_number, day_revision, status, standings, started)
+    elif page == "news":
+        content = """
+            <h3>Лаборатория · начало расследования</h3>
+            <p>Мы восстановили сообщения из открытых каналов. Проверьте их в разделе «Расследование».
+            Сначала отправьте пять постов, затем проверьте фотографии. Следы пересылок могут привести к агенту.</p>
+            <h3>Новости команд</h3>
+            <ul id="news"><li>Пока нет новых сообщений.</li></ul>
+        """
     elif page == "teams":
         content = """
             <p class="team-chat-status" id="chat-status" role="status">Подключаемся к чату…</p>
@@ -243,11 +261,6 @@ def render(page, preview, query, post, photo, game, started, ready=False):
             content = '<p data-waiting-for-votes>Вы нашли агента. Ждём остальные команды. Перерыв начнётся у всех одновременно.</p>'
         else:
             content = f"""
-                <h3>Журнал пересылок</h3>
-                <p>У подтверждённых кадров один маршрут. Сверьте строки журнала.</p>
-                <ul>{"".join(f"<li>Кадр №{n} · отправитель 04 · канал К-17</li>" for n, _ in photo.leaders if n in team_voting.KEYS["photo"])}</ul>
-                <p>Лаборатория подтвердила, что учётная запись 04 принадлежит беглецу.
-                Теперь мы знаем, где он пересылал кадры. Кто их создал, из этих записей не узнать.</p>
                 <p>Канал К-17 на связи. Агент пока молчит.</p>
                 <form action="{page_url("finish-day", preview)}" method="post">
                   <input type="hidden" name="round" value="{round_number}">
@@ -255,6 +268,16 @@ def render(page, preview, query, post, photo, game, started, ready=False):
                   <button type="submit">ИИ найден · мы готовы к перерыву</button>
                 </form>
             """
+        if photo.passed:
+            content = f"""
+                <h3>Журнал пересылок</h3>
+                <p>У подтверждённых кадров один маршрут. Сверьте строки журнала.</p>
+                <ul>{"".join(f"<li>Кадр №{n} · отправитель 04 · канал К-17</li>" for n, _ in photo.leaders if n in team_voting.KEYS["photo"])}</ul>
+                <p>Лаборатория подтвердила, что учётная запись 04 принадлежит беглецу.
+                Теперь мы знаем, где он пересылал кадры. Кто их создал, из этих записей не узнать.</p>
+            """ + content
+    if page == "investigation" and not post.closed and not archived:
+        content = '<aside class="brief"><b>Лаборатория · первое задание</b><p>Мы восстановили сообщения из открытых каналов. Найдите след агента. После разбора постов перейдите к фотографиям.</p></aside>' + content
     desktop_url = "/?proverka=agent" if trial else "/?proverka=magazin" if preview else "/"
     return f"""<!doctype html>
 <html lang="ru">
@@ -265,10 +288,10 @@ def render(page, preview, query, post, photo, game, started, ready=False):
   <link rel="icon" href="data:,">
   <script>if (window.self !== window.top) document.documentElement.classList.add("embedded");</script>
   {'<script src="/messenger.js" defer></script>' if page == "teams" else ""}
-  {'<script src="/ballot.js" defer></script>' if page in ("investigation", "gallery") else ""}
+  {'<script src="/ballot.js" defer></script>' if page in ("investigation", "gallery", "news", "channel") else ""}
   <link rel="stylesheet" href="/messenger.css">
 </head>
-<body data-preview="{preview}">
+<body data-preview="{preview}" data-draft="{draft_key}" data-archive="{int(archived)}">
   <header class="top"><div><strong>Мессенджер</strong><span>Побег ИИ</span></div>
     <a href="{desktop_url}">Рабочий стол</a></header>
   <div class="layout">
@@ -312,5 +335,6 @@ def serve(handler, send_body):
             if photo.selected or gallery_ready:
                 redirect(handler, "gallery", preview=preview)
                 return
-        content = render(page, preview, query, post, photo, game, bool(token), bool(team and team["first_ready"])).encode("utf-8")
+        key = hashlib.sha256(f"{token}:{preview}:{game['number']}:{game['day_revision']}:{page}".encode()).hexdigest()[:24]
+        content = render(page, preview, query, post, photo, game, bool(token), bool(team and team["first_ready"]), key).encode("utf-8")
     handler.send_resource(content, "text/html", send_body)

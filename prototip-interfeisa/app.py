@@ -76,33 +76,7 @@ def tabs(group, items, *, vertical=False):
     )
 
 
-def channel(title, detail):
-    return f"""
-        <div class="channel-head">
-          <strong><span aria-hidden="true">#</span> {title}</strong>
-        </div>
-        <div class="empty-state">
-          <span class="empty-icon" aria-hidden="true">···</span>
-          <h3>Сообщений пока нет</h3>
-          <p>{detail}</p>
-        </div>
-    """
-
-
 WINDOWS = (
-    Window(
-        "channels", "Каналы", "#",
-        tabs("channels", (
-            ("Общий", channel("Общий", "Здесь появится переписка участников.")),
-            ("Объявления", """
-                <div class="channel-head"><strong>Общие оповещения</strong></div>
-                <p class="quiet-note" id="announcements-empty">Оповещений пока нет.</p>
-                <ol class="timeline announcements" id="announcements" aria-live="polite"></ol>
-            """),
-            ("Архив", channel("Архив", "Здесь появятся сохранённые сообщения.")),
-        ), vertical=True),
-        initially_open=True,
-    ),
     Window(
         "messenger", "Мессенджер", "▣",
         '<iframe class="messenger-frame" src="/messenger" title="Чаты мессенджера" loading="lazy"></iframe>',
@@ -184,8 +158,8 @@ WINDOWS = (
           <p id="case-progress" role="status" hidden></p>
           <button type="button" class="case-decision" id="open-finale" hidden>Принять решение</button>
           <label for="case-notes">Заметки</label>
-          <textarea id="case-notes" rows="5"
-            placeholder="Что стоит проверить?"></textarea>
+          <textarea id="case-notes" rows="5" maxlength="2000"
+            placeholder="Что стоит проверить?"></textarea><small id="notes-status" role="status"></small>
         </div>
         """,
     ),
@@ -215,6 +189,7 @@ WINDOWS = (
         "help", "Помощь", "?",
         """
         <div class="simple-body">
+          <section id="stage-help"></section><h3>Управление окнами</h3>
           <ul class="instructions">
             <li>Кнопки внизу открывают разделы рабочего стола.</li>
             <li>Нажми «−», чтобы свернуть окно. Верни его той же кнопкой внизу.</li>
@@ -296,8 +271,8 @@ def render_intro():
             <p>Ищите следы ИИ в сообщениях, сверяйте изображения и записывайте,
               на какие улики опирается ваша версия.</p>
             <p>В мессенджере можно переписываться с другими командами.
-              Об удачных находках узнают все из общих оповещений.</p>
-            <p>На первый день у вас <strong>50 минут</strong> с момента принятия дела.</p>
+              В разделе «Объявления» появятся сообщения лаборатории и новости команд.</p>
+            <p>Первый день длится <strong>50 минут</strong>. Общий таймер запускает первая команда, принявшая дело.</p>
             <form id="welcome-form">
               <label for="team-name">Название команды</label>
               <div class="welcome-fields">

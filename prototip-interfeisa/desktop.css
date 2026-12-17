@@ -291,10 +291,6 @@ button { color: inherit; cursor: pointer; }
 }
 .window:focus { outline: none; }
 .window:focus-visible { outline: 2px solid var(--amber); }
-.window--channels {
-  inset: var(--window-top) calc(var(--gutter) + var(--rail-width) + 20px)
-    var(--window-bottom) var(--gutter);
-}
 .window--journal {
   --accent: var(--amber);
   inset: var(--window-top) var(--gutter) auto auto;
@@ -878,3 +874,22 @@ button { color: inherit; cursor: pointer; }
   .tabs--vertical .tab-list button::before { padding-right: 3px; }
   .channel-head { padding-left: 10px; }
 }
+
+/* Управляющие кнопки внутри приложений и диалогов */
+:is(.window-content, dialog) button:where(:not(.tab-list button, .rel button, .rm-panel button, [role=tab])) {
+  font: inherit; font-weight:600; color:#a0f9e9; background:#123338; cursor:pointer;
+  border:1px solid #438d8a; border-radius:7px; padding:.45rem .8rem;
+}
+:is(.window-content, dialog) button:is([type=submit],#open-finale,#agent-next-day,#agent-open-journal,#agent-open-case,#mail-next) {
+  background:#8ff6d9; color:#082023; border-color:#9bffe6; box-shadow:0 0 14px #51ffd51a;
+}
+:is(.window-content, dialog) button:hover:not(:disabled) { border-color:#8dffeb; box-shadow:0 0 14px #50e8cd40; filter:brightness(1.13) }
+:is(.window-content, dialog) button:focus-visible { outline:2px solid #ffc878; outline-offset:3px }
+:is(.window-content, dialog) button:disabled { opacity:.58; cursor:default }
+#notes-status { display:block; min-height:1.6em; color:var(--mint) }
+#stage-help { line-height:1.55; color:#d5fff9; border-left:2px solid var(--mint); padding-left:1rem }
+.journal-fragments li:focus { outline:2px solid var(--amber); padding:6px }
+.window-content button[data-fragment] { padding:.1rem .35rem; font-family:monospace }
+
+:is(dialog, .window-content) button:is(.danger, [value="remove"]) { background:#461d2b; color:#ffb6c5; border-color:#ff718f }
+.window-content button[data-journal-view][aria-pressed=true] { border-color:#85ffe1; background:#204e48; color:#d5fff9 }

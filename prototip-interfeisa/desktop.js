@@ -247,8 +247,8 @@ const acceptCase = document.querySelector("#accept-case");
 const startError = document.querySelector("#start-error");
 const shopOpen = document.querySelector("#shop-open");
 const shopClosed = document.querySelector("#shop-closed");
-const announcements = document.querySelector("#announcements");
-const announcementEmpty = document.querySelector("#announcements-empty");
+
+
 const ageForm = document.querySelector("#age-form");
 const ageMessage = document.querySelector("#age-message");
 const askMerchant = document.querySelector("#ask-merchant");
@@ -297,7 +297,7 @@ function message(element, value) {
 function renderClock() {
   if (!team) return;
   const ends = phaseDeadline === null ? null : phaseDeadline - performance.now();
-  const remaining = ends === null ? null : Math.max(0, Math.ceil(ends / 1000));
+  const remaining = team.paused ? Math.ceil(team.remaining) : ends === null ? null : Math.max(0, Math.ceil(ends / 1000));
   const night = team.phase === "night" && (remaining === null || remaining > 0);
   const day = team.phase === "day";
   const reviewing = day && team.day === 2 && remaining === 0;
@@ -306,6 +306,7 @@ function renderClock() {
     !preview && team.day === 1 ? "Завершите расследование" : "Ожидание";
   phaseLabel.textContent = preview === 1 ? "Проверка" : day ? `День ${team.day} из 3` :
     night ? `Ночь ${team.day}` : team.day === 3 ? "День 3 · подведение итогов" : afterNight;
+  if (team.paused) phaseLabel.textContent = "День " + team.day + " · пауза таймера";
   clockLabel.textContent = label;
   countdown.setAttribute("aria-label", label);
   const clockHidden = remaining === null || (!day && !night) || reviewing;
@@ -350,6 +351,15 @@ function updateTrader(state) {
     }
     return;
   }
+  notesRound = state.round;
+  if (!previous) notes.value = team.notes || "";
+  const frame = document.querySelector(".messenger-frame");
+  if (previous && (previous.day !== team.day || previous.phase !== team.phase) && previous.phase !== "setup") {
+    const current = frame.contentWindow?.location.pathname;
+    if (current?.startsWith("/messenger") && current !== "/messenger/teams") frame.contentWindow.location.reload();
+  }
+  updateHelp();
+  frame.contentWindow?.postMessage({events:state.events}, location.origin);
   phaseDeadline = team.remaining === null ? null : performance.now() + team.remaining * 1000;
   renderClock();
   syncAgentWindow();
@@ -381,12 +391,6 @@ function updateTrader(state) {
     if (eventHead !== undefined && latest > eventHead && !desktop.hidden) {
       showToast(state.events[0].text);
     }
-    announcementEmpty.hidden = Boolean(latest);
-    announcements.replaceChildren(...state.events.map((event) => {
-      const item = document.createElement("li");
-      item.textContent = event.text;
-      return item;
-    }));
     eventHead = latest;
   }
 }
@@ -601,7 +605,7 @@ function openDesktop({resume = false} = {}) {
   intro.hidden = true;
   desktop.hidden = false;
   document.querySelector("#desktop-title").focus();
-  if (resume && !preview && team.day === 1) {
+  if (!preview && team.day === 1 && team.phase === "day") {
     const messenger = windows.find((entry) => entry.key === "messenger");
     messenger.element.querySelector("iframe").src = "/messenger?resume=1";
     restore(messenger);
@@ -756,6 +760,10 @@ welcomeForm.addEventListener("submit", async (event) => {
   const nickname = teamName.value.trim();
   try {
     const result = await traderRequest("name", { nickname });
+    if (result === "duplicate") {
+      message(teamError, "Это название уже занято. Придумайте другое название команды.");
+      return;
+    }
     if (result === "locked") {
       message(teamError, "Запись закрыта. Присоединитесь к одной из команд за её компьютером.");
       return;
@@ -796,3 +804,55 @@ async function restoreIntro() {
 }
 
 restoreIntro();
+
+const notes = document.querySelector("#case-notes");
+const notesStatus = document.querySelector("#notes-status");
+let saveTimer, dirty = false, saving = false;
+async function saveNotes() {
+  if (!dirty || saving || !team) return;
+  saving = true;
+  const text = notes.value;
+  try {
+    const result = await traderRequest("notes", {notes:text, round:notesRound});
+    if (result !== "saved") throw new Error();
+    dirty = notes.value !== text;
+    if (!dirty) notesStatus.textContent = "Сохранено";
+  } catch {
+    notesStatus.textContent = "Нет связи. Повторим сохранение…";
+  } finally {
+    saving = false;
+    if (dirty) saveTimer = setTimeout(saveNotes, notes.value === text ? 3000 : 100);
+  }
+}
+let notesRound;
+notes.addEventListener("input", () => {
+  dirty = true;
+  notesStatus.textContent = "Сохраняем…";
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(saveNotes, 350);
+});
+notes.addEventListener("blur", saveNotes);
+window.addEventListener("pagehide", () => {
+  if (dirty) fetch("/api/trader/notes" + previewQuery, {method:"POST", keepalive:true,
+    headers:{"Content-Type":"application/json"}, body:JSON.stringify({round:notesRound, notes:notes.value})}).catch(()=>{});
+});
+
+function updateHelp() {
+  const box = document.querySelector("#stage-help");
+  const label = team.phase === "night" ? "Перерыв" : "День " + team.day;
+  const hint = team.phase === "night" ? "Откройте магазин. Покупки появятся в инвентаре. Следующий день начнётся автоматически." :
+    team.day === 1 ? "Мессенджер → Расследование. Выберите пять постов и отправьте ответ. После итогов перейдите к фотографиям. Если откроется закрытый канал, прочитайте журнал и отметьте готовность." :
+    team.day === 2 ? team.version_accepted ? "Сверьте выводы в листе дела и отметьте готовность к третьему дню." :
+    !team.journal_steps ? "Спросите агента, какие записи помогут проверить его рассказ. Уточните у преподавателя время события." :
+    team.journal_steps < 3 ? "Уточните у агента границы эпизода и обсудите, как получить копию без личных данных." :
+    "В журнале ищите время и номера запросов. Нажмите метку утраченного фрагмента. Сравните записи с показаниями и представьте версию в окне агента." :
+    team.agent_departed || team.agent_deleted ? "Вернитесь в лабораторию и прочитайте письма. Обсудите последствия решения." :
+    team.help_archived ? "В управлении сервером изучите схему. Проверьте назначение файлов и выясните, кто выбирает действия в каждом процессе." :
+    team.agent_departed === false ? "В настройках агента снизьте расход, подберите навыки, настройте память и сравните ответы. Дождитесь общего профиля." :
+    "Прочитайте запись агента. В листе дела выберите «Принять решение», обсудите обе позиции и отправьте голос команды.";
+  if (box.dataset.hint === hint) return;
+  box.dataset.hint = hint;
+  const title = document.createElement("h3");
+  title.textContent = label;
+  box.replaceChildren(title, document.createTextNode(hint));
+}

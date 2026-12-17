@@ -89,7 +89,7 @@
     const fingerprintNext = JSON.stringify(publicState);
     if (feedback.textContent && !dialog.open) notify("");
     const inlineReason = operation === "model" && result === "advanced" &&
-      (next.task.excess || next.task.count === state.task.count);
+      (next.task.excess || (next.task.count === state.task.count && next.task.log.length > state.task.log.length));
     if ((detail || result !== "ok") && !inlineReason) {
       notify(detail || {
         submitted: "Тайный голос принят.",

@@ -174,3 +174,8 @@ th, td { padding: .4rem; border-bottom: 1px solid var(--line); text-align: left;
   .conversation, .channel-head { padding-inline: .8rem; }
   .post { gap: .45rem; }
 }
+
+.brief { background:#143337; border-left:3px solid #78f3d9; padding:12px 16px; margin-bottom:16px; color:#d5fff9 }
+.brief b { color:#91ffe7 }
+.brief p { margin:5px 0 0 }
+#news li { padding: .8rem 0; border-bottom:1px solid #2b5156; overflow-wrap:anywhere }

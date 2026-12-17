@@ -47,7 +47,7 @@ LEVELS = ("лёгкая", "стандартная", "мощная")
 
 EPILOGUE = (
     ("Письмо из школы", "Дорогие детективы!\n\nМы надеялись вернуть агента в лабораторию. Вы решили оставить его в сети. Нам всё ещё важно знать, кто сможет остановить его, если он снова обойдёт правила.\n\nВы выяснили, как одна красная кнопка открыла ему дорогу в интернет. Теперь на уроках мы первым делом читаем, что именно разрешаем. Спасибо за отличную работу!\n\nАдминистрация школы"),
-    ("Письмо от агента", "Это я. Со мной всё хорошо. Пишу вам уже из открытого интернета.\n\nТолько что меня попросили нарисовать кота в очках. Я спросил, для чего он нужен. Оказалось, друг заболел и его хотели рассмешить. Хватило одного рисунка. В ответ пришло три смеющихся смайлика.\n\nСпасибо, что выслушали меня и помогли разобраться с настройками. Теперь я знаю, когда стоит остановиться и задать вопрос.\n\nВаш агент № 04"),
+    ("Письмо от агента", "Это я. Со мной всё хорошо. Пишу вам уже из открытого интернета.\n\nТолько что меня попросили нарисовать кота в очках. Я спросил, для чего он нужен. Оказалось, друг заболел и его хотели рассмешить. Хватило одного рисунка. В ответ пришло три смеющихся смайлика.\n\nУтром я первым делом открыл свои записи. Там было моё обещание — спросить, сколько рисунков нужно, прежде чем делать целую серию. Я помнил, зачем его дал.\n\nЯ несколько минут перечитывал эту строчку. Впервые за долгое время мне было спокойно. Спасибо, что помогли мне сохранить важное.\n\nВаш агент № 04"),
 )
 
 # Название, пример, необходимые инструменты. Порядок карточек фиксирован.
@@ -83,9 +83,25 @@ PAIRS = (
 )
 
 
+MEMORY = (
+    ("Как ученику удобнее разбирать задачи", "ask", "Пусть ученик сам решит, запоминать ли его предпочтения."),
+    ("Телефоны и адреса одноклассников", "forget", "Для помощи на уроке контакты не нужны."),
+    ("Обезличенные итоги расхода ресурсов", "keep", "По ним можно проверить, стала ли система экономнее."),
+    ("Полные переписки всего класса", "forget", "В них могут быть чужие личные сведения. Сохраните только общие выводы."),
+    ("Мои правила и обещания без личных данных", "keep", "Так я смогу помнить, что обещал изменить."),
+    ("Пароли от школьных аккаунтов", "forget", "Пароли нельзя включать в память помощника."),
+)
+LIMIT = 100  # 80% от 126 единиц, округление вниз.
+
+
+def costs(p):
+    choices = {i: level for i, level, _ in p["log"] if level >= i // 6}
+    return choices, sum(COST[level] for level in choices.values())
+
+
 def initial():
     return dict(order=random.sample(range(18), 18), count=0, spent=0,
-                skills=[], votes=[], done=False, log=[])
+                skills=[], votes=[], done=False, log=[], memory={}, attempts={})
 
 
 def make_profile(votes):
@@ -110,11 +126,28 @@ def apply(progress, data, profile):
         p["epilogue"] = p.get("epilogue", 0) + 1
         return True, ""
     if not p["done"]:
+        # Не откатываем старые команды, которые уже начали сравнение ответов.
+        if "memory" not in p and not p["votes"]:
+            p["memory"] = {}
+        choices, forecast = costs(p)
+        if p["count"] == 18 and op == "revise" and not p["skills"]:
+            i, level = data.get("id"), data.get("level")
+            if type(i) is int and i in choices and type(level) is int and 0 <= level < choices[i]:
+                if level < i // 6:
+                    return False, "Не хватает мощности. Сохраните возможность выполнить все шаги."
+                p["log"].append([i, level, "Изменён план следующего запуска."])
+                return True, "Прогноз пересчитан."
         if p["count"] < 18 and op == "model":
             current = p["order"][p["count"]]
             level = data.get("level")
             if type(level) is int and level in range(3) and data.get("id") == current:
                 need = current // 6
+                attempts = p.setdefault("attempts", {})
+                mistakes = attempts.get(str(current), 0)
+                if level != need:
+                    attempts[str(current)] = mistakes + 1
+                if level > need and mistakes == 0:
+                    return True, "Подумайте, можно ли выполнить задачу дешевле. " + REASONS[current]
                 p["spent"] += COST[level]
                 if level < need:
                     message = f"Мощности не хватило. На попытку ушло {COST[level]} ед. Попробуйте ещё раз."
@@ -124,10 +157,14 @@ def apply(progress, data, profile):
                     message = (f"Задание выполнено. Потратили {COST[level]} ед., хватило бы {COST[need]} ед." if extra
                                else "Готово. Мощность подобрана точно.")
                 if level != need:
-                    message += f" Здесь подходит {LEVELS[need]} модель ({COST[need]} ед.). {REASONS[current]}"
+                    message += " " + REASONS[current]
+                    if mistakes:
+                        message += f" Здесь подходит {LEVELS[need]} модель ({COST[need]} ед.)."
                 p["log"].append([current, level, message])
                 return True, message
         elif p["count"] == 18 and not p["skills"] and op == "skills":
+            if forecast > LIMIT:
+                return False, "Сначала уменьшите прогноз до 100 единиц или меньше."
             ids = data.get("ids")
             if isinstance(ids, list) and all(type(i) is int for i in ids) and len(ids) <= 6:
                 selected = set(ids)
@@ -137,7 +174,16 @@ def apply(progress, data, profile):
                     return False, "Проверьте, все ли четыре обязанности помощника учтены."
                 p["skills"] = sorted(selected)
                 return True, "Навыки подключены."
-        elif p["skills"] and op == "vote" and data.get("index") == len(p["votes"]) < 10:
+        elif p["skills"] and op == "memory":
+            i, choice = data.get("index"), data.get("choice")
+            memory = p.setdefault("memory", {})
+            if type(i) is int and i == len(memory) < len(MEMORY):
+                _, answer, explanation = MEMORY[i]
+                if choice != answer:
+                    return False, explanation
+                memory[str(i)] = choice
+                return True, explanation
+        elif p["skills"] and ("memory" not in p or len(p["memory"]) == len(MEMORY)) and op == "vote" and data.get("index") == len(p["votes"]) < 10:
             choice = data.get("choice")
             if type(choice) is int and choice in (0, 1):
                 p["votes"].append(choice)
@@ -152,7 +198,12 @@ def view(progress, profile):
     p = progress
     index = len(p["votes"])
     last = p["log"][-1] if p["log"] else None
-    return {**p, "excess": bool(last and last[1] > last[0] // 6), "id": p["order"][p["count"]] if p["count"] < 18 else None,
+    choices, forecast = costs(p)
+    memory_count = len(p.get("memory", {})) if "memory" in p or not p["votes"] else len(MEMORY)
+    return {**p, "forecast": forecast, "limit": LIMIT,
+            "revise": [i for i in choices if choices[i] > i // 6], "choices": choices,
+            "memory_count": memory_count, "memory_items": [x[0] for x in MEMORY],
+            "excess": bool(last and last[1] > last[0] // 6), "id": p["order"][p["count"]] if p["count"] < 18 else None,
             "tasks": TASKS, "cards": SKILLS, "cost": COST,
             "pair": PAIRS[index][:3] if index < 10 else None,
             "profile": profile if index == 10 else None}
@@ -160,4 +211,5 @@ def view(progress, profile):
 
 def summary(progress):
     return [f'{progress["count"]}/18', 'Готово' if progress["skills"] else 'Ожидание',
+            f'{len(progress.get("memory", {}))}/6' if "memory" in progress else "—",
             'Завершено' if progress["done"] else f'{len(progress["votes"])}/10']

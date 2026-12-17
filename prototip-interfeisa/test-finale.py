@@ -221,6 +221,11 @@ class Finale(unittest.TestCase):
                 self.assertEqual(self.request(t)["task"], s["task"])
         self.assertEqual(s["task"]["spent"], 66)
         s = self.task(t, s, "skills", ids=[0, 1, 3, 6, 7])
+        self.task(t, s, "vote", "try_again", index=0, choice=1)
+        self.task(t, s, "memory", "try_again", index=0, choice="keep")
+        for i, (_, answer, _) in enumerate(release.MEMORY):
+            s = self.task(t, s, "memory", index=i, choice=answer)
+        self.assertEqual(self.request(t)["task"]["memory_count"], 6)
         for i in range(10):
             s = self.task(t, s, "vote", index=i, choice=int(t == "b"))
         return s
@@ -262,10 +267,65 @@ class Finale(unittest.TestCase):
                 p["order"][0] = i
                 ok, text = release.apply(p, dict(op="model", id=i, level=level), None)
                 self.assertTrue(ok)
-                self.assertEqual(p["count"], int(level >= i // 6))
+                self.assertEqual(p["count"], int(level == i // 6))
                 if level != i // 6:
                     self.assertIn(release.REASONS[i], text)
+                    self.assertNotIn("Здесь подходит", text)
+                    ok, text = release.apply(p, dict(op="model", id=i, level=level), None)
                     self.assertIn(release.LEVELS[i // 6], text)
+
+    def test_budget(self):
+        p = release.initial()
+        for i in p["order"]:
+            for _ in range(2 if i < 12 else 1):
+                self.assertTrue(release.apply(p, dict(op="model", id=i, level=2), None)[0])
+        self.assertEqual(release.view(p, None)["forecast"], 126)
+        skills = dict(op="skills", ids=sorted(release.CORE))
+        self.assertFalse(release.apply(p, skills, None)[0])
+        self.assertFalse(release.apply(p, dict(op="revise", id=12, level=1), None)[0])
+        for i in (0, 1, 2, 3, 6):
+            self.assertTrue(release.apply(p, dict(op="revise", id=i, level=i//6), None)[0])
+        self.assertEqual(release.view(p, None)["forecast"], 98)
+        self.assertEqual(p["spent"], 126)
+        self.assertTrue(release.apply(p, skills, None)[0])
+
+    def test_notes_and_names(self):
+        self.assertEqual(self.request("new", dict(nickname="  кОМанда  A "), "/api/trader/name")["result"], "duplicate")
+        self.request("a", dict(notes="Улика", round=1), "/api/trader/notes")
+        self.assertEqual(self.request("a", path="/api/trader/state")["team"]["notes"], "Улика")
+        self.assertEqual(self.request("b", path="/api/trader/state")["team"]["notes"], "")
+
+    def test_timer_controls(self):
+        self.host("set-day", day=3, target=1)
+        start = self.game()["day_started"]
+        with patch.object(trader.time, "time", return_value=start+100):
+            self.assertEqual(self.host("pause", day=1)["seconds"], 2900)
+        with patch.object(trader.time, "time", return_value=start+4000):
+            trader.advance_after_night()
+            self.assertEqual(self.host("extend", day=1)["seconds"], 3200)
+            self.assertEqual(self.host("resume", day=1)["seconds"], 3200)
+        with patch.object(trader.time, "time", return_value=start+7201):
+            trader.advance_after_night()
+            self.assertTrue(self.game()["day_ended"])
+
+    def test_guaranteed_pass_and_archive(self):
+        self.host("set-day", day=3, target=1)
+        self.leave("c")
+        self.host("lock", teams=[1, 2])
+        for token in "ab":
+            self.form(token, "vote", range(1, 6))
+        self.form("a", "photo", [3, 7, 9, 14, 18])
+        page = self.form("b", "photo", [3, 7, 9, 14, 2])
+        self.assertIn("Открыть закрытый канал", page)
+        self.assertIn("Журнал пересылок", self.form("a", "finish-day"))
+        self.assertIn("Журнал пересылок", self.form("b", "finish-day"))
+        self.host("set-day", day=1, target=1)
+        self.host("break", day=1)
+        with closing(HTTPConnection("127.0.0.1", self.server.server_port, timeout=10)) as conn:
+            conn.request("GET", "/messenger", headers={"Cookie":"gameai_team=a"})
+            page = conn.getresponse().read().decode()
+            self.assertIn("Голосование закрыто", page)
+            self.assertNotIn("Отправить выбор команды", page)
 
     def test_departure(self):
         self.vote("a", "release")
