@@ -35,7 +35,7 @@ def credits(item):
     return f'{escape(item["credit"])} · {license_name} · {source}'
 
 
-def render(query, preview, state, round_number, day_revision, status, standings, started):
+def render(query, preview, state, round_number, day_revision, status, standings, started, revealed=False):
     suffix = f"?preview={preview}" if preview else ""
     gallery_url = f"/messenger/gallery{suffix}"
     evidence_url = f"/messenger/evidence{suffix}"
@@ -50,6 +50,25 @@ def render(query, preview, state, round_number, day_revision, status, standings,
             f'<ol class="gallery-credits">{rows}</ol>'
         )
 
+    if revealed:
+        cards = []
+        comparisons = {
+            2:"Джон Янг подпрыгнул для снимка. Сравните с кадром № 9. У какого снимка есть запись в архиве миссии?",
+            6:"Сравните со стилизацией № 3. По одному только зерну снимка определить его возраст трудно.",
+            12:"Пожар настоящий. Сравните с № 14. Доказывает ли этот снимок, что горела вывеска?",
+            16:"Франциск ловит флаг. Необычный момент удалось поймать фотографу. Сравните с № 7.",
+        }
+        for n,item in FRAMES.items():
+            case = item.get("case",{})
+            kind = "Создано ИИ" if n in GENERATED else "Фотография"
+            note = case.get("note",comparisons.get(n,""))
+            link = case.get("url") or case.get("research")
+            more = f'<a target="_blank" rel="noopener" href="{escape(link)}">Подробнее</a>' if link else ""
+            mark = " · Выбор команды" if n in state.selected else ""
+            cards.append(f'<article class="gallery-card source-card">{image(n,item)}<strong>№{n} · {kind}{mark}</strong>'
+                         f'<p>{escape(item["title"])}</p><small>{credits(item)}</small><p>{escape(note)}</p>{more}</article>')
+        channel = f'<a class="action" href="/messenger/channel{suffix}">Открыть закрытый канал</a>' if state.passed else ""
+        return f'{status}{channel}{standings}<h3>Происхождение кадров</h3><div class="gallery-grid">{"".join(cards)}</div>{channel}'
     voting = state.can_vote or state.can_retry
     cards = []
     for number, item in FRAMES.items():

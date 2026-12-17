@@ -353,7 +353,12 @@ function updateTrader(state) {
   }
   notesRound = state.round;
   if (!previous) notes.value = team.notes || "";
+  updateDossier();
   const frame = document.querySelector(".messenger-frame");
+  if (team.dossier.sources && previous && !previous.dossier.sources) {
+    showToast("Ведущий открыл происхождение кадров. Разбор доступен в «Уликах».");
+    if (frame.contentWindow?.location.pathname === "/messenger/gallery") frame.src = "/messenger/gallery" + previewQuery;
+  }
   if (previous && (previous.day !== team.day || previous.phase !== team.phase) && previous.phase !== "setup") {
     const current = frame.contentWindow?.location.pathname;
     if (current?.startsWith("/messenger") && current !== "/messenger/teams") frame.contentWindow.location.reload();
@@ -881,4 +886,80 @@ function updateHelp() {
   const title = document.createElement("h3");
   title.textContent = label;
   box.replaceChildren(title, document.createTextNode(hint));
+}
+
+
+function updateDossier() {
+  const box = document.querySelector("#dossier");
+  const d = team.dossier;
+  const key = JSON.stringify([d,team.day,team.journal_steps,team.version_accepted,team.agent_deleted,team.escape_summary]);
+  if (box.dataset.key === key) return;
+  box.dataset.key = key;
+  box.replaceChildren();
+  function add(tag, text, parent=box) {
+    const node = document.createElement(tag);
+    node.textContent = text;
+    parent.append(node);
+    return node;
+  }
+  function open(label, key, page) {
+    const b = add("button",label);
+    b.type = "button";
+    b.onclick = () => {
+      const entry = windows.find(w => w.key === key);
+      if (page) entry.element.querySelector("iframe").src = "/messenger/" + page + previewQuery;
+      restore(entry);
+      renderState();
+    };
+  }
+  add("h3","01 / Поиск агента");
+  if (!d.posts.length && !d.photos.length) add("p","После отправки здесь появятся выбранные вашей командой посты и кадры.");
+  if (d.posts.length) {
+    const list = add("details","");
+    add("summary","Публикации команды · " + d.posts.length,list);
+    for (const [n,title] of d.posts) add("p","№" + n + " · " + title,list);
+  }
+  open(d.posts.length ? "Перечитать публикации" : "Открыть расследование","messenger","investigation");
+  if (d.photos.length) {
+    const grid = add("div","");
+    grid.className = "dossier-photos";
+    for (const n of d.photos) {
+      const link = add("a","№"+n,grid);
+      link.href = "/photos/"+String(n).padStart(2,"0")+".webp";
+      link.target = "_blank";
+      link.rel = "noopener";
+      const img = add("img","",link);
+      img.src = link.href;
+      img.alt = "Увеличить кадр";
+    }
+  }
+  if (d.photos.length || d.sources) open(d.sources ? "Разбор всех 20 кадров и источники" : "Фотогалерея","messenger","gallery");
+  if (d.channel) {
+    add("p","Карточка отправителя 04 · канал К-17 · пропавший агент");
+    if (d.confirmed) open("Журнал пересылок","messenger","channel");
+  }
+  if (team.day < 2) return;
+  add("h3","02 / Расследование");
+  if (team.journal_steps) open(team.journal_steps>=2 ? "Журнал, выборка и фрагменты" : "Полный журнал","journal");
+  if (!team.agent_deleted) open("Переписка с агентом","agent");
+  if (team.escape_summary) {
+    const file = add("details","");
+    add("summary","Показания и ход побега",file);
+    for (const line of team.escape_summary.slice(0,3)) add("p",line,file);
+    add("p","Реконструкция по журналу · 09:54 · профиль М-02",file);
+    const sample = add("div","Разрешить",file);
+    sample.className = "dossier-sample";
+    add("p","Преподаватель хотел отказать. Сравните подпись с привычным значением красного цвета.",file);
+  }
+  open("Лист дела и заметки","notes");
+  if (team.day < 3) return;
+  add("h3","03 / Решение");
+  add("p",team.escape_summary[3]);
+  const action = add("button","Решение по делу и лаборатория");
+  action.type = "button";
+  action.onclick = () => {
+    const lab = windows.find(w => w.key === "lab");
+    if (lab.launcher.hidden) document.querySelector("#open-finale").click();
+    else { restore(lab); renderState(); }
+  };
 }

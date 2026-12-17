@@ -898,3 +898,14 @@ button { color: inherit; cursor: pointer; }
 #lab-report::backdrop { background:#020712cc; }
 #lab-report button, #agent-form button { color:#67ffeb; background:#10293b; border:1px solid currentColor; padding:.55rem .9rem; cursor:pointer; }
 #version-feedback:not(:empty) { color:#65ffdc; margin-top:.7rem; }
+
+.dossier { padding:1rem; line-height:1.45; }
+.dossier h3 { margin:.6rem 0; color:var(--violet); font-size:1rem; }
+.dossier p { margin:.45rem 0; }
+.dossier button,.dossier summary { cursor:pointer; padding:.55rem .7rem; color:#88ffe9; border:1px solid #347a79; background:#0b222a; border-radius:6px; margin:.3rem .3rem .3rem 0; }
+.dossier button:hover,.dossier summary:hover { border-color:#88ffe9; }
+.dossier-photos { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:5px; }
+.dossier-photos a { color:#b4cfff; }
+.dossier-photos img { display:block; width:100%; aspect-ratio:1; object-fit:cover; }
+
+.dossier-sample { background:#a92139; border:1px solid #ff7b82; padding:.55rem; width:fit-content; color:white; border-radius:.35rem; }

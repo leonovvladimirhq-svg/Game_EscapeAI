@@ -183,10 +183,12 @@ function render(updated) {
     actions.id = "stage-actions";
     byId("stage-info").after(actions);
   }
-  const key = JSON.stringify([state.stage_label,state.limit_mode,!!state.finale,state.round,state.day_revision]);
+  const key = JSON.stringify([state.can_show,state.sources,state.stage_label,state.limit_mode,!!state.finale,state.round,state.day_revision]);
   if (actions.dataset.key !== key) {
     actions.dataset.key = key;
     actions.replaceChildren();
+    if (state.can_show) actions.append(control(state.sources ? "Источники открыты" : "Раскрыть происхождение кадров","host-sources",{},
+      {disabled:state.sources, confirmText:"Показать всем командам происхождение всех 20 кадров? До перезапуска первого дня разбор останется открытым."}));
     if (state.stage_label === "Разбор фотографий") actions.append(control("Повторить выбор кадров","host-retry",{},
       {confirmText:"Заново открыть выбор кадров всем командам? Прежние голоса за фото сбросятся. Посты и таймер сохранятся."}));
     if (state.limit_mode) {

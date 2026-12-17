@@ -218,7 +218,7 @@ def render(page, preview, query, post, photo, game, started, ready=False, draft_
     elif page == "gallery":
         status = round_status(photo, "итоги", page_url("gallery", preview), started, archived)
         standings = results_html(photo, "photo") if photo.closed and not photo.disputed else ""
-        content = photo_gallery.render(query, preview, photo, round_number, day_revision, status, standings, started)
+        content = photo_gallery.render(query, preview, photo, round_number, day_revision, status, standings, started, bool(game["sources"]) and started)
     elif page == "news":
         content = """
             <h3>Лаборатория · начало расследования</h3>

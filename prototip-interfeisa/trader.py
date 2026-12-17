@@ -162,6 +162,8 @@ def initialize():
                 db.execute("ALTER TABLE trader_teams ADD COLUMN version_accepted INTEGER NOT NULL DEFAULT 0")
             if "third_ready" not in columns:
                 db.execute("ALTER TABLE trader_teams ADD COLUMN third_ready INTEGER NOT NULL DEFAULT 0")
+        if "sources" not in {r[1] for r in db.execute("pragma table_info(game_rounds)")}:
+            db.execute("ALTER TABLE game_rounds ADD COLUMN sources INTEGER NOT NULL DEFAULT 0")
         if "final_mode" not in {r[1] for r in db.execute("pragma table_info(game_rounds)")}:
             db.execute("ALTER TABLE game_rounds ADD COLUMN final_mode TEXT DEFAULT ''")
         game = game_round(db, 0)
@@ -244,7 +246,7 @@ def restart_at_day(db, game, day, now):
     db.execute("UPDATE trader_teams SET skip_stage='' WHERE preview=? AND round=?", scope)
     if day == 1:
         db.execute("UPDATE trader_teams SET first_ready=0 WHERE preview=? AND round=?", scope)
-        db.execute("UPDATE game_rounds SET runoff=0 WHERE preview=?", (game["preview"],))
+        db.execute("UPDATE game_rounds SET sources=0, runoff=0 WHERE preview=?", (game["preview"],))
         db.execute("DELETE FROM team_ballots WHERE preview = ? AND round = ?", scope)
         db.execute("DELETE FROM voting_rosters WHERE preview = ? AND round = ?", scope)
         db.execute(f"""
@@ -517,16 +519,24 @@ def host_view(db, game, action, data):
         action, result = "host-state", "day_changed"
     if action == "host-reset":
         db.execute("""
-            UPDATE game_rounds SET final_mode='', number = number + 1, day = 1, day_started = 0, day_ended = 0, day_revision = 0, locked=0, runoff=0, paused_at=0, added_time=0
+            UPDATE game_rounds SET sources=0, final_mode='', number = number + 1, day = 1, day_started = 0, day_ended = 0, day_revision = 0, locked=0, runoff=0, paused_at=0, added_time=0
             WHERE preview = ?
         """, (preview,))
         return host_view(db, game_round(db, preview), "host-state", {})
+    can_show = not preview and bool(game["day"] > 1 or game["day_ended"] or team_voting.progress(db,game,"photo").passed)
+    if action == "host-sources":
+        if can_show:
+            db.execute("UPDATE game_rounds SET sources=1 WHERE preview=0")
+            game = game_round(db,0)
+            result = "revealed"
+        else:
+            result = "unavailable"
     if action == "host-retry" and not preview and day == 1 and not game["day_ended"]:
         photo = team_voting.progress(db,game,"photo")
         if photo.closed and not photo.passed and not photo.disputed:
             for table in ("team_ballots", "voting_rosters"):
                 db.execute(f"DELETE FROM {table} WHERE preview=0 AND round=? AND kind!='post'", (number,))
-            db.execute("UPDATE game_rounds SET runoff=0,day_revision=day_revision+1 WHERE preview=0")
+            db.execute("UPDATE game_rounds SET sources=0, runoff=0,day_revision=day_revision+1 WHERE preview=0")
             db.execute("UPDATE trader_teams SET skip_stage='',first_ready=0 WHERE preview=0 AND round=?", (number,))
             game = game_round(db,0)
             result = "reopened"
@@ -696,7 +706,7 @@ def host_view(db, game, action, data):
         "paused": bool(game["paused_at"]),
         "seconds": (max(0, day_deadline(db, game) - (game["paused_at"] or now))
                     if game["day_started"] and not game["day_ended"] else None),
-        "locked": bool(game["locked"]), "stage": stage, "stage_label": label, "limit_mode": final_limit(db,game),
+        "locked": bool(game["locked"]), "stage": stage, "stage_label": label, "sources": bool(game["sources"]), "can_show": can_show, "limit_mode": final_limit(db,game),
         "next_ready": not preview and game["day"] < 3,
         "can_start_break": not preview and game["day"] < 3 and not game["day_ended"],
         "break_until": game["day_ended"] + NIGHT if game["day_ended"] else None,
@@ -777,6 +787,15 @@ def view(db, team, game, result):
             for row in purchased if row["product"] != 1
         ],
     }
+    picks = {row["kind"]: json.loads(row["choices"]) for row in db.execute(
+        "SELECT kind,choices FROM team_ballots WHERE token=? AND preview=? AND round=? AND kind IN ('post','photo')",
+        (team["token"],game["preview"],game["number"]))}
+    confirmed = bool(picks.get("photo")) and team_voting.progress(db,game,"photo").passed
+    state["team"]["dossier"] = {
+        "posts": [[i,team_voting.POSTS[i]["title"]] for i in picks.get("post",[])],
+        "photos": picks.get("photo",[]), "sources": bool(game["sources"]),
+        "confirmed":confirmed, "channel": game["day"]>1 or confirmed
+    }
     next_bonus = sponsor(db,game,game["day"]+1)
     state["team"]["sponsor"] = next_bonus[0] if next_bonus else ""
     if game["day"] == 2 and not team_voting.progress(db,game,"photo").passed:
@@ -799,7 +818,7 @@ def serve(handler, *, post=False):
     allowed = (
         ("start", "name", "guess", "discover", "buy", "use", "item", "chat", "ready-third", "rehearse-third", "rehearse-break",
          "host-approve", "host-award", "host-ram", "host-scenario", "host-break", "host-remove-team",
-         "notes", "host-retry", "host-final-mode", "host-pause", "host-resume", "host-extend", "host-lock", "host-skip", "host-next", "host-set-day", "host-reset", "host-end-investigation")
+         "notes", "host-sources", "host-retry", "host-final-mode", "host-pause", "host-resume", "host-extend", "host-lock", "host-skip", "host-next", "host-set-day", "host-reset", "host-end-investigation")
         if post else ("state", "chat", "host-state")
     )
     if action not in allowed:

@@ -179,3 +179,7 @@ th, td { padding: .4rem; border-bottom: 1px solid var(--line); text-align: left;
 .brief b { color:#91ffe7 }
 .brief p { margin:5px 0 0 }
 #news li { padding: .8rem 0; border-bottom:1px solid #2b5156; overflow-wrap:anywhere }
+
+.gallery-card.source-card { display:flex; flex-direction:column; gap:.6rem; align-items:stretch; overflow-wrap:anywhere; }
+.source-card strong { color:var(--accent); }
+.source-card p { margin:0; }

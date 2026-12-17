@@ -104,10 +104,7 @@ WINDOWS = (
     ),
     Window(
         "evidence", "Улики", "◇",
-        tabs("evidence", (
-            ("Все улики", '<p class="quiet-note">Пока нет сохранённых улик.</p>'),
-            ("Фотографии", '<p class="quiet-note">Здесь появятся фотографии для проверки.</p>'),
-        )),
+        '<div id="dossier" class="dossier">Примите дело, чтобы открыть папку расследования.</div>',
         initially_open=True,
     ),
     Window(

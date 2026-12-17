@@ -156,6 +156,29 @@ class Finale(unittest.TestCase):
         self.host("skip", team=3, stage="profile")
         self.assertEqual(self.request("a")["task"]["profile"]["teams"], 1)
 
+    def test_dossier(self):
+        self.host("set-day",day=3,target=1)
+        self.host("lock",teams=[1,2,3])
+        self.assertFalse(self.host("sources")["sources"])
+        for t in "abc":
+            self.form(t,"vote",range(1,6))
+        self.form("a","photo",[3,7,9,14,18])
+        def folder(t):
+            return self.request(t,path="/api/trader/state")["team"]["dossier"]
+        self.assertEqual(folder("b")["photos"],[])
+        self.assertEqual(folder("a")["photos"],[3,7,9,14,18])
+        for t in "bc":
+            self.form(t,"photo",[3,7,9,14,18])
+        self.assertTrue(self.host("sources")["sources"])
+        with closing(HTTPConnection("127.0.0.1",self.server.server_port)) as c:
+            c.request("GET","/messenger/gallery",headers={"Cookie":"gameai_team=a"})
+            page=c.getresponse().read().decode()
+            self.assertEqual(page.count("gallery-card source-card"),20)
+            self.assertEqual(page.count("· Создано ИИ"),5)
+            self.assertIn("Открыть закрытый канал",page)
+        self.host("set-day",day=1,target=1)
+        self.assertFalse(folder("a")["sources"])
+
     def test_market(self):
         self.host("set-day",day=3,target=1)
         self.host("break",day=1)
