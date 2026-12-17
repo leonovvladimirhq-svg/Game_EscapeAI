@@ -387,9 +387,10 @@ function updateTrader(state) {
   }
   for (const button of buyButtons) {
     const bought = team.purchased.includes(Number(button.dataset.buy)) || (button.dataset.buy === "1" && Boolean(team.sponsor));
-    button.disabled = bought;
-    button.textContent = bought ? "Куплено" : "Купить";
-    if (bought) button.setAttribute("aria-label", `${button.closest("article").querySelector("h4").textContent} — куплено`);
+    const locked = !bought && button.dataset.buy === "4" && team.day !== 2;
+    button.disabled = bought || locked;
+    button.textContent = bought ? "Куплено" : locked ? "🔒 Разблокируется следующей ночью" : "Купить";
+    button.setAttribute("aria-label", button.closest("article").querySelector("h4").textContent + " — " + button.textContent);
   }
   renderInventory(team.inventory);
   const approved = team.inventory.find((item) => item.status === "open" &&
@@ -482,7 +483,7 @@ for (const button of buyButtons) {
       if (result === "bought") {
         message(purchaseMessage, product === 1 ?
           `Бонус применён. День ${team.bonus_day} начнётся с 60:00.` :
-          "Предмет добавлен в инвентарь команды.");
+          [6,7].includes(product) ? "Сюрприз открыт. Загляните в инвентарь!" : "Предмет добавлен в инвентарь команды.");
       }
       if (result === "insufficient") message(purchaseMessage, "Для покупки не хватает планок ОЗУ.");
       if (result === "closed") showToast("Ночь закончилась. Магазин закрыт.");
@@ -536,6 +537,19 @@ async function openInventoryItem(item) {
         title.textContent = section.title;
         text.textContent = section.text;
         group.append(title, text);
+        if (item.product === 5 && "speechSynthesis" in window && window.SpeechSynthesisUtterance) {
+          const play = document.createElement("button");
+          play.type = "button";
+          play.textContent = "Озвучить расшифровку";
+          play.onclick = () => {
+            speechSynthesis.cancel();
+            const line = new SpeechSynthesisUtterance(section.text);
+            line.lang = "ru-RU";
+            line.onerror = () => { play.textContent = "Озвучка недоступна · повторить"; };
+            speechSynthesis.speak(line);
+          };
+          group.append(play);
+        }
         if (section.fragments?.length) {
           const list = document.createElement("ul");
           list.className = "archive-fragments";

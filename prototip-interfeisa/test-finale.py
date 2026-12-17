@@ -156,6 +156,30 @@ class Finale(unittest.TestCase):
         self.host("skip", team=3, stage="profile")
         self.assertEqual(self.request("a")["task"]["profile"]["teams"], 1)
 
+    def test_market(self):
+        self.host("set-day",day=3,target=1)
+        self.host("break",day=1)
+        for _ in range(18):
+            self.host("ram",team=1,delta=1)
+        def act(action,product):
+            return self.request("a",dict(product=product),"/api/trader/"+action)
+        self.assertEqual(act("buy",4)["result"],"next_night")
+        self.assertEqual(act("buy",1)["result"],"bought")
+        for product in (6,7):
+            self.assertEqual(act("buy",product)["result"],"bought")
+            self.assertEqual(act("buy",product)["result"],"already_bought")
+        first=act("item",6)["item"]
+        self.assertNotEqual(first,act("item",7)["item"])
+        self.assertEqual(first,act("item",6)["item"])
+        self.host("next",day=1)
+        self.host("break",day=2)
+        for product in (2,4,5):
+            self.assertEqual(act("buy",product)["result"],"bought")
+            self.assertEqual(act("use",product)["result"],"requested")
+            self.assertEqual(self.host("approve",team=1,product=product)["result"],"opened")
+            self.assertTrue(act("item",product)["item"]["sections"])
+        self.assertEqual(act("item",6)["team"]["balance"],0)
+
     def test_host_retry(self):
         self.host("set-day",day=3,target=1)
         self.host("lock",teams=[1,2,3])
