@@ -644,7 +644,13 @@ function archiveDesktopFiles(archived, deleted) {
   }
 }
 
+function markDeparted() {
+  document.querySelector(".agent-room").hidden = true;
+  document.querySelector("#agent-departed").hidden = false;
+}
+
 window.addEventListener("gameai:lab", ({detail}) => {
+  if (!detail.removal && detail.done) markDeparted();
   const lab = windows.find((entry) => entry.key === "lab");
   archiveDesktopFiles(detail.removal, detail.removal && detail.done);
   if (lab.launcher.hidden) {
@@ -662,6 +668,7 @@ window.addEventListener("gameai:lab", ({detail}) => {
 
 function syncAgentWindow() {
   const available = Boolean(team?.day >= 2 && team.phase !== "setup" && !desktop.hidden);
+  if (team?.agent_departed) markDeparted();
   archiveDesktopFiles(team?.help_archived, team?.agent_deleted);
   agentWindow.launcher.hidden = !available || agentDeleted;
   if (!available) return;

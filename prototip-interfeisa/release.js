@@ -15,6 +15,8 @@
       selected = new Set(t.skills);
       page = 6;
     } else if (t.count === 18 && previous.count < 18) page = 4;
+    const last = t.log.at(-1);
+    const excess = previous && t.count > previous.count && t.excess;
     previous = t;
     const frame = document.createElement("section");
     frame.className = "rel";
@@ -64,27 +66,33 @@
         const line = add("p", s);
         if (finishing) line.style.animationDelay = i * 0.55 + "s";
       });
-      const letter = add("article", "", frame, "finale-letter");
-      if (finishing) {
-        frame.classList.add("rel-complete");
-        letter.style.animationDelay = "2.2s";
-        finishing = false;
-      }
-      add("h3", t.letter?.[0] || "Письмо от агента", letter);
-      add("p", "Спасибо! Помните тех сорок котов? Теперь для сообщения другу мне хватит одного наброска. На 18 задач с вашими настройками ушло " + t.spent + " ед. ресурсов. Раньше уходило 126. Я получил ваши оценки и буду учитывать их в разговоре.", letter);
-      if (t.letter) add("p", t.letter[1], letter);
+      if (finishing) frame.classList.add("rel-complete");
+      finishing = false;
+      return;
+    }
+    if (excess) {
+      add("h3", "Задача выполнена с перерасходом");
+      add("blockquote", t.tasks[last[0]]);
+      add("p", "Ваш выбор — " + levels[last[1]].toLowerCase() + " модель.");
+      add("p", last[2]);
+      button(t.count === 18 ? "Сравнить расход" : "Следующий запрос", () => go(t.count === 18 ? 4 : 0), frame, "rel-active");
       return;
     }
     if (page === -1) {
-      add("h3", "Расширенный доступ открыт · " + step + " из 3");
-      add("p", "Лаборатория доверила вам настроить школьного помощника. Пройдите три этапа. Остальные разделы можно изучать в любом порядке.");
-      const cards = grid();
-      sections.forEach((name, i) => {
-        const n = [0, 3, 6].indexOf(i);
-        const b = button(name, () => go(i), cards, n === step ? "rel-active" : "");
-        add("small", (n < 0 ? "" : n < step ? "✓ " : (n+1) + " · ") + descriptions[i], b);
+      add("h3", "Задания команды · " + step + " из 3");
+      const tasks = grid();
+      [0, 3, 6].forEach((i, n) => {
+        const b = button(sections[i], () => go(i), tasks, n === step ? "rel-active" : "");
+        b.disabled = n > step;
+        add("small", (n < step ? "✓ " : (n+1) + " · ") + descriptions[i], b);
       });
       if (step === 3) next(6);
+      add("h3", "Справка и данные");
+      add("p", "Здесь можно посмотреть, как устроен помощник и что уже изменилось. Заданий в этих разделах нет.");
+      const info = grid();
+      for (const i of [1, 2, 4, 5, 7]) {
+        add("small", descriptions[i], button(sections[i], () => go(i), info));
+      }
       return;
     }
     button("← Все разделы", () => go(-1));
@@ -98,7 +106,7 @@
         const b = button(name + " · " + t.cost[level] + " ед.", () => send({op:"model", id:t.id, level}), row);
         add("small", ["Быстро · одно простое действие", "Средняя скорость · объяснение по шагам", "Дольше · сложный проект или много данных"][level], b);
       });
-      if (t.log.length) add("p", t.log.at(-1)[2]);
+      if (last && last[0] === t.id) add("p", last[2], frame, "rel-reason");
     } else if (page === 0 || page === 4) {
       stats();
       next([0,3,6,6][step]);

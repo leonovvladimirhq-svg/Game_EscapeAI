@@ -320,7 +320,7 @@ def apply_action(db, team, game, action, data):
     if action == "discover":
         if game["day"] == 3:
             import finale
-            if finale.removal_flags(db, game, token):
+            if finale.desktop_flags(db, game, token).get("help_archived"):
                 return "closed"
         if reward_claim(db, game, "desktop"):
             return "read"
@@ -597,7 +597,7 @@ def view(db, team, game, result):
         for row in events
     ]
     state["team"] = {
-        **(finale.removal_flags(db, game, team["token"]) if game["day"] == 3 else {}),
+        **(finale.desktop_flags(db, game, team["token"]) if game["day"] == 3 else {}),
         "nickname": team["nickname"], "phase": current_phase, "remaining": remaining,
         "rewards": rewards, "purchased": [row["product"] for row in purchased], "balance": balance,
         "day": game["day"], "age_claimed": bool(winner),

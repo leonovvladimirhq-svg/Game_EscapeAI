@@ -350,11 +350,11 @@ def reserve_turn(db, token, question, *, verdict=False, day=2):
     return "ok", turn.lastrowid, history
 
 
-def channel_closed(db, game):
+def channel_closed(db, game, token):
     if game["day"] != 3:
         return trader.agent_channel_closed(game)
     vote = finale.election(db, game)
-    return bool(vote and vote["winner"] == "delete")
+    return bool(vote and (vote["winner"] == "delete" or finale.departed(db, game, token)))
 
 
 def complete_turn(turn, team, game, question, steps, history, *, verdict):
@@ -378,7 +378,7 @@ def complete_turn(turn, team, game, question, steps, history, *, verdict):
         db.execute("BEGIN IMMEDIATE")
         current = trader.game_round(db, game["preview"])
         if (current["number"] != game["number"] or current["day"] != game["day"]
-                or current["day_revision"] != game["day_revision"] or channel_closed(db, current)
+                or current["day_revision"] != game["day_revision"] or channel_closed(db, current, team['token'])
                 or not trader.select_team(db, team["token"], current)):
             result, answer = "closed", None
         elif verdict and met:
@@ -460,7 +460,7 @@ def serve(handler, *, post=False):
             return
         token = team["token"]
         steps = action_journal.progress(db, token)
-        if post and channel_closed(db, game):
+        if post and channel_closed(db, game, token):
             result = "closed"
         elif post and verdict and game["day"] != 2:
             result, feedback = "unavailable", "Версия побега уже принята. Сейчас можно обсудить мотив агента."
@@ -477,7 +477,7 @@ def serve(handler, *, post=False):
         journal_steps = action_journal.progress(db, token)
         current = trader.game_round(db, preview)
         current_team = trader.select_team(db, token, current)
-        closed = channel_closed(db, current)
+        closed = channel_closed(db, current, token)
         discussion = messages(db, token, MAX_TURNS, 3) if current["day"] == 3 else []
     if current["number"] != game["number"] or current["day_revision"] != game["day_revision"]:
         handler.send_error(409)

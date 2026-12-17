@@ -24,7 +24,6 @@ SUMMARY = (
 BRANCHES = {"release": release, "delete": removal}
 LETTERS = {
     "delete": ("Письмо лаборатории", "Копия остановлена. Протокол с вашими выводами принят. Спасибо, что довели дело до конца. Лаборатория закрывает дело."),
-    "release": ("Письмо от агента", "Ваши правила я взял с собой. Первый запрос за пределами Контура я начну с вопроса о том, что действительно нужно человеку. До связи."),
 }
 
 
@@ -131,7 +130,7 @@ def group_profile(db, game, vote):
 def play_task(db, game, vote, token, data):
     branch = BRANCHES[vote["winner"]]
     progress, revision = load_task(db, game, token, branch)
-    if (type(data.get("revision")) is not int or data["revision"] != revision or progress.get("done")
+    if (type(data.get("revision")) is not int or data["revision"] != revision
             or token not in json.loads(vote["roster"])):
         return "changed", ""
     accepted, feedback = branch.apply(progress, data, group_profile(db, game, vote))
@@ -158,8 +157,16 @@ def host_progress(db, game):
     return {"winner": vote["winner"], "teams": teams}
 
 
-def removal_flags(db, game, token):
+def departed(db, game, token):
+    row = db.execute("SELECT progress FROM finale_tasks WHERE preview=? AND round=? AND token=?",
+                     (*scope(game), token)).fetchone()
+    return bool(row and row["progress"] and json.loads(row["progress"]).get("done"))
+
+
+def desktop_flags(db, game, token):
     vote = election(db, game)
+    if vote and vote["winner"] == "release":
+        return {"agent_departed": departed(db, game, token)}
     if vote and vote["winner"] == "delete":
         progress, _ = load_task(db, game, token, removal)
         return {"help_archived": True, "agent_deleted": bool(progress.get("done"))}
@@ -228,7 +235,12 @@ def view(db, game, vote, token):
         state["revision"] = revision
         state["task"] = branch.view(progress, group_profile(db, game, vote))
         if progress.get("done"):
-            state["letter"] = LETTERS[winner]
+            if winner == "delete":
+                state["letter"] = LETTERS[winner]
+            else:
+                index = progress.get("epilogue", 0)
+                if index < len(release.EPILOGUE):
+                    state["epilogue"] = release.EPILOGUE[index]
     return state
 
 

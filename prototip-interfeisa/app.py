@@ -110,6 +110,7 @@ WINDOWS = (
     Window(
         "agent", "ИИ-агент", "◉",
         """
+        <p id="agent-departed" hidden>Агент недоступен</p>
         <div class="agent-room">
           <img class="agent-portrait" src="/ii-agent.webp" alt="Сбежавший ИИ в цифровой среде" loading="lazy">
           <div class="agent-conversation" role="region" aria-label="Разговор с ИИ-агентом" tabindex="0">
@@ -389,6 +390,12 @@ def render_desktop():
           </header>
           <p data-discovery-award hidden>Вы получили одну планку ОЗУ за находку.</p>
           <pre tabindex="0"><code></code></pre>
+        </dialog>
+        <dialog class="finale-dialog" id="epilogue" aria-labelledby="mail-title">
+          <small>ЭПИЛОГ  /  ВХОДЯЩЕЕ ПИСЬМО</small>
+          <h2 id="mail-title"></h2>
+          <p id="mail-body"></p>
+          <button type="button" id="mail-next"></button>
         </dialog>
         <dialog class="finale-dialog" id="finale-dialog" aria-labelledby="finale-title">
           <header><h2 id="finale-title">Решение по делу</h2>

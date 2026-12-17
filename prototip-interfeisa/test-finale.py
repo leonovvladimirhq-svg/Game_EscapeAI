@@ -13,6 +13,7 @@ from unittest.mock import patch
 import app
 import agent_chat
 import finale
+import release
 import removal
 import trader
 
@@ -99,13 +100,33 @@ class Finale(unittest.TestCase):
         profile = self.request("a")["task"]["profile"]
         self.assertEqual(profile["teams"], 3)
         self.assertEqual(profile["rows"][0][1::2], [2, 1])
-        for token in "abc":
-            s = self.request(token)
-            self.assertEqual(s["task"]["profile"], profile)
-            self.assertIn("letter", self.task(token, s, "finish"))
         with patch.object(agent_chat, "request_reply", return_value="Давай проверим.") as reply:
             self.request("a", dict(question="Что изменилось?", day_revision=1), "/api/agent")
             self.assertIn(profile["instruction"], reply.call_args.args[0])
+        for token in "abc":
+            s = self.request(token)
+            self.assertEqual(s["task"]["profile"], profile)
+            self.assertFalse(self.request(token, path="/api/agent")["closed"])
+            school = self.task(token, s, "finish")
+            self.assertEqual(school["epilogue"][0], "Письмо из школы")
+            self.assertNotIn("letter", school)
+            self.assertTrue(self.request(token, path="/api/agent")["closed"])
+            agent = self.task(token, school, "continue")
+            self.assertEqual(self.request(token)["epilogue"][0], "Письмо от агента")
+            self.task(token, school, "continue", "changed")
+            self.assertNotIn("epilogue", self.task(token, agent, "continue"))
+
+    def test_explanations(self):
+        for i in range(18):
+            for level in range(3):
+                p = release.initial()
+                p["order"][0] = i
+                ok, text = release.apply(p, dict(op="model", id=i, level=level), None)
+                self.assertTrue(ok)
+                self.assertEqual(p["count"], int(level >= i // 6))
+                if level != i // 6:
+                    self.assertIn(release.REASONS[i], text)
+                    self.assertIn(release.LEVELS[i // 6], text)
 
     def test_departure(self):
         self.vote("a", "release")
@@ -134,7 +155,7 @@ class Finale(unittest.TestCase):
             self.assertIn("letter", final)
             self.assertIn("journal.log", final["task"]["archive"])
             self.assertFalse(final["task"]["files"])
-            self.assertTrue(finale.removal_flags(self.db, self.game(), token)["agent_deleted"])
+            self.assertTrue(finale.desktop_flags(self.db, self.game(), token)["agent_deleted"])
         host = trader.host_view(self.db, self.game(), "host-state", {})
         self.assertEqual(len(host["finale"]["teams"]), 2)
         with self.db:

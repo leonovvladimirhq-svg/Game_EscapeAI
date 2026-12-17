@@ -57,11 +57,40 @@
     });
   }
 
-  function render(next) {
+  const mail = document.querySelector("#epilogue");
+  const mailNext = document.querySelector("#mail-next");
+  let mailTimer;
+  mail.addEventListener("cancel", event => event.preventDefault());
+  mailNext.addEventListener("click", () => {
+    send({action: "task", op: "continue", revision: state.revision});
+  });
+
+  function showMail() {
+    clearTimeout(mailTimer);
+    if (!state.epilogue) {
+      mail.close();
+      return;
+    }
+    const [title, body] = state.epilogue;
+    document.querySelector("#mail-title").textContent = title;
+    document.querySelector("#mail-body").textContent = body;
+    mailNext.textContent = state.task.epilogue ? "Завершить" : "Продолжить";
+    mail.scrollTop = 0;
+    if (!mail.open) {
+      mailTimer = setTimeout(() => {
+        dialog.close();
+        mail.showModal();
+      }, state.task.epilogue ? 0 : 2400);
+    }
+  }
+
+  function render(next, operation) {
     const {result, feedback: detail, ...publicState} = next;
     const fingerprintNext = JSON.stringify(publicState);
     if (feedback.textContent && !dialog.open) notify("");
-    if (detail || result !== "ok") {
+    const inlineReason = operation === "model" && result === "advanced" &&
+      (next.task.excess || next.task.count === state.task.count);
+    if ((detail || result !== "ok") && !inlineReason) {
       notify(detail || {
         submitted: "Тайный голос принят.",
         reopened: "Повторный тур открыт для всех команд из списка.",
@@ -113,7 +142,7 @@
         const removal = state.winner === "delete";
         const title = removal ? "Управление сервером" : "Системные настройки агента";
         const showLab = (open) => window.dispatchEvent(new CustomEvent("gameai:lab", {
-          detail: {title, removal, done: Boolean(state.letter), open},
+          detail: {title, removal, done: state.task.done, open},
         }));
         showLab(false);
         launcher.textContent = "Итоги голосования";
@@ -128,6 +157,7 @@
           element("h3", state.letter[0], letter);
           element("p", state.letter[1], letter);
         }
+        if (!removal && state.task.done) showMail();
         const draw = removal ? window.renderRemoval : window.renderRelease;
         const revision = state.revision;
         draw(lab, {...state.task, letter: state.letter}, (data) => send({...data, action: "task", revision}));
@@ -147,6 +177,7 @@
     }
     busy = true;
     if (command?.action === "task") {
+      if (mail.open) mailNext.disabled = true;
       notify("", labFeedback);
       lab.setAttribute("aria-busy", "true");
     }
@@ -158,12 +189,14 @@
         body: JSON.stringify(command),
       } : undefined);
       if (!response.ok) throw new Error();
-      render(await response.json());
+      render(await response.json(), command?.op);
     } catch (error) {
       console.error(error);
+      if (mail.open) mailNext.textContent = "Повторить отправку";
       notify("Не удалось обновить данные. Попробуйте ещё раз.", state?.winner ? labFeedback : feedback);
     } finally {
       busy = false;
+      mailNext.disabled = false;
       lab.removeAttribute("aria-busy");
       content.removeAttribute("aria-busy");
       if (queued) {
@@ -192,7 +225,7 @@
     if (detail.day === 3 && !poll) {
       send();
       poll = setInterval(() => {
-        if (!state?.letter && !(state?.winner && !state.eligible)) send();
+        if ((!state?.task?.done || state?.epilogue) && !(state?.winner && !state.eligible)) send();
       }, 2500);
     }
   });

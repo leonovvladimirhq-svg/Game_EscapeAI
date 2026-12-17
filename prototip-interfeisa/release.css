@@ -12,3 +12,11 @@
  .rel-complete > p,.rel-complete article { animation:rel-arrive .35s ease backwards; }
  @keyframes rel-arrive { from { opacity:0; transform:translateY(.4rem); } }
 }
+
+.rel-reason { border-left: 3px solid var(--amber); padding: .8rem; background: #ffbc5010; }
+#agent-departed { display: grid; place-items: center; height: 85%; color: var(--amber); font: 1.2rem var(--mono); }
+#epilogue { max-width: min(36rem, 92vw); line-height: 1.55; }
+#epilogue small { color: var(--mint); font-family: var(--mono); }
+#epilogue h2 { margin: .8rem 0 1rem; }
+#mail-body { white-space: pre-line; }
+#mail-next { color: var(--mint); background: #133b38; border: 1px solid var(--mint); padding: .65rem 1.2rem; border-radius: .5rem; }
