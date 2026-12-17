@@ -893,3 +893,8 @@ button { color: inherit; cursor: pointer; }
 
 :is(dialog, .window-content) button:is(.danger, [value="remove"]) { background:#461d2b; color:#ffb6c5; border-color:#ff718f }
 .window-content button[data-journal-view][aria-pressed=true] { border-color:#85ffe1; background:#204e48; color:#d5fff9 }
+
+#lab-report { width:min(32rem,85vw); color:#ecffff; background:#0b1525; border:1px solid #53ffe0; line-height:1.55; padding:1.5rem; }
+#lab-report::backdrop { background:#020712cc; }
+#lab-report button, #agent-form button { color:#67ffeb; background:#10293b; border:1px solid currentColor; padding:.55rem .9rem; cursor:pointer; }
+#version-feedback:not(:empty) { color:#65ffdc; margin-top:.7rem; }

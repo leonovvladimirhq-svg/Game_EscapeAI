@@ -18,7 +18,7 @@ import game_access
 
 BASE = "/api/trader"
 PRODUCTS = {
-    1: ("Замедление времени", 1, "+10 минут к следующему дню команды сразу после покупки."),
+    1: ("Замедление времени", 1, "+10 минут к следующему дню для всех команд. Один бонус на день."),
     2: ("Архивная копия", 2, "Фрагменты запросов модели для поиска похожих сообщений и изображений."),
     3: ("Попытка №2 на поиск улик", 2, "После разрешения ведущего команда может один раз изменить свой выбор пяти фотографий."),
     4: ("Зашифрованный SSD", 3, "Носитель с дополнительными логами ИИ."),
@@ -63,7 +63,7 @@ def shop_html():
         f'<article class="shop-product"><h4>{title}</h4><p>{description}</p>'
         f'<span><i class="ram-icon" aria-hidden="true"></i> {price} ОЗУ</span>'
         f'<button type="button" data-buy="{index}" aria-label="Купить: {title}">Купить</button></article>'
-        for index, (title, price, description) in PRODUCTS.items()
+        for index, (title, price, description) in PRODUCTS.items() if index != 3
     )
     return f"""
         <p class="quiet-note" id="shop-closed">Магазин открывается ночью, после окончания дня.</p>
@@ -170,6 +170,8 @@ def initialize():
                 db.execute("ALTER TABLE trader_teams ADD COLUMN version_accepted INTEGER NOT NULL DEFAULT 0")
             if "third_ready" not in columns:
                 db.execute("ALTER TABLE trader_teams ADD COLUMN third_ready INTEGER NOT NULL DEFAULT 0")
+        if "final_mode" not in {r[1] for r in db.execute("pragma table_info(game_rounds)")}:
+            db.execute("ALTER TABLE game_rounds ADD COLUMN final_mode TEXT DEFAULT ''")
         game = game_round(db, 0)
         if not game["day_started"]:
             db.execute("""UPDATE game_rounds SET day_started=COALESCE(
@@ -239,7 +241,7 @@ def current_stage(db, game):
 
 def advance_day(db, game, now):
     db.execute("""
-        UPDATE game_rounds SET paused_at=0, added_time=0, day = day + 1, day_started = ?, day_ended = 0
+        UPDATE game_rounds SET final_mode='', paused_at=0, added_time=0, day = day + 1, day_started = ?, day_ended = 0
         WHERE preview = ? AND number = ? AND day = ? AND day_ended = ? AND day_revision = ?
     """, (now, game["preview"], game["number"], game["day"], game["day_ended"], game["day_revision"]))
 
@@ -269,7 +271,7 @@ def restart_at_day(db, game, day, now):
         WHERE preview = ? AND round = ? AND active = 1 AND nickname IS NOT NULL AND started = 0
     """, (now, *scope))
     db.execute("""
-        UPDATE game_rounds SET paused_at=0, added_time=0, day = ?, day_started = ?, day_ended = 0, day_revision = day_revision + 1
+        UPDATE game_rounds SET final_mode='', paused_at=0, added_time=0, day = ?, day_started = ?, day_ended = 0, day_revision = day_revision + 1
         WHERE preview = ? AND number = ?
     """, (day, now, *scope))
 
@@ -278,11 +280,20 @@ def auto_next_day(game):
     return game["preview"] == 0 and game["day"] < 3 and game["day_ended"] > 0
 
 
+def sponsor(db, game, day):
+    return db.execute("""SELECT nickname FROM trader_orders o JOIN trader_teams t ON t.token=o.token
+        WHERE t.preview=? AND t.round=? AND o.product=1 AND o.bonus_day=? LIMIT 1""",
+        (game["preview"], game["number"], day)).fetchone()
+
+
 def day_deadline(db, game):
-    bonus = db.execute("""SELECT 1 FROM trader_orders o JOIN trader_teams t ON t.token=o.token
-        WHERE t.preview=? AND t.round=? AND t.active=1 AND o.product=1 AND o.bonus_day=? LIMIT 1""",
-        (game["preview"], game["number"], game["day"])).fetchone()
-    return game["day_started"] + DAY + game["added_time"] + (EXTRA_TIME if bonus else 0)
+    return game["day_started"] + DAY + game["added_time"] + (EXTRA_TIME if sponsor(db,game,game["day"]) else 0)
+
+
+def final_limit(db, game):
+    if game["day"] != 3 or game["preview"]:
+        return ""
+    return game["final_mode"] or ("expired" if day_deadline(db, game) <= (game["paused_at"] or time.time()) else "")
 
 
 def advance_after_night():
@@ -318,10 +329,7 @@ def phase(db, team, game, now):
             return "night", remaining
         return "waiting", 0
     start = (game["day_started"] or team["started"]) if day == 1 else game["day_started"]
-    bonus = db.execute(
-        "SELECT 1 FROM trader_orders WHERE token = ? AND product = 1 AND bonus_day = ?",
-        (team["token"], day),
-    ).fetchone()
+    bonus = sponsor(db, game, day)
     remaining = start + DAY + game["added_time"] + (EXTRA_TIME if bonus else 0) - (game["paused_at"] or now)
     if remaining > 0:
         return "day", remaining
@@ -396,6 +404,8 @@ def apply_action(db, team, game, action, data):
     if type(product) is not int or product not in PRODUCTS:
         return "invalid_product"
     if action == "buy":
+        if product == 3 or (product == 1 and sponsor(db,game,game["day"]+1)):
+            return "already_bought"
         _, purchased, balance = wallet(db, token)
         if any(row["product"] == product for row in purchased):
             return "already_bought"
@@ -505,15 +515,35 @@ def host_view(db, game, action, data):
         action, result = "host-state", "day_changed"
     if action == "host-reset":
         db.execute("""
-            UPDATE game_rounds SET number = number + 1, day = 1, day_started = 0, day_ended = 0, day_revision = 0, locked=0, runoff=0, paused_at=0, added_time=0
+            UPDATE game_rounds SET final_mode='', number = number + 1, day = 1, day_started = 0, day_ended = 0, day_revision = 0, locked=0, runoff=0, paused_at=0, added_time=0
             WHERE preview = ?
         """, (preview,))
         return host_view(db, game_round(db, preview), "host-state", {})
+    if action == "host-retry" and not preview and day == 1 and not game["day_ended"]:
+        photo = team_voting.progress(db,game,"photo")
+        if photo.closed and not photo.passed and not photo.disputed:
+            for table in ("team_ballots", "voting_rosters"):
+                db.execute(f"DELETE FROM {table} WHERE preview=0 AND round=? AND kind!='post'", (number,))
+            db.execute("UPDATE game_rounds SET runoff=0,day_revision=day_revision+1 WHERE preview=0")
+            db.execute("UPDATE trader_teams SET skip_stage='',first_ready=0 WHERE preview=0 AND round=?", (number,))
+            game = game_round(db,0)
+            result = "reopened"
+        else:
+            result = "unavailable"
+    if action == "host-final-mode":
+        mode = data.get("mode")
+        if final_limit(db,game) and mode in ("finish","discussion") and (mode!="finish" or (finale.election(db,game) and finale.election(db,game)["winner"])):
+            db.execute("UPDATE game_rounds SET final_mode=? WHERE preview=0",(mode,))
+            game = game_round(db,0)
+            result = "mode_set"
+        else:
+            result = "unavailable"
     if action in ("host-pause", "host-resume", "host-extend"):
         if preview or day != data.get("day") or not game["day_started"] or game["day_ended"]:
             result = "day_not_ready"
         elif action == "host-extend":
-            db.execute("UPDATE game_rounds SET added_time=added_time+300 WHERE preview=0")
+            extra = max(0,(game["paused_at"] or now)-day_deadline(db,game))
+            db.execute("UPDATE game_rounds SET final_mode='',added_time=added_time+? WHERE preview=0",(300+extra,))
             result = "extended"
         elif action == "host-pause" and not game["paused_at"]:
             db.execute("UPDATE game_rounds SET paused_at=? WHERE preview=0", (now,))
@@ -664,7 +694,7 @@ def host_view(db, game, action, data):
         "paused": bool(game["paused_at"]),
         "seconds": (max(0, day_deadline(db, game) - (game["paused_at"] or now))
                     if game["day_started"] and not game["day_ended"] else None),
-        "locked": bool(game["locked"]), "stage": stage, "stage_label": label,
+        "locked": bool(game["locked"]), "stage": stage, "stage_label": label, "limit_mode": final_limit(db,game),
         "next_ready": not preview and game["day"] < 3,
         "can_start_break": not preview and game["day"] < 3 and not game["day_ended"],
         "break_until": game["day_ended"] + NIGHT if game["day_ended"] else None,
@@ -745,13 +775,19 @@ def view(db, team, game, result):
             for row in purchased if row["product"] != 1
         ],
     }
-    if game["day"] >= 2 and team["version_accepted"]:
+    next_bonus = sponsor(db,game,game["day"]+1)
+    state["team"]["sponsor"] = next_bonus[0] if next_bonus else ""
+    if game["day"] == 2 and not team_voting.progress(db,game,"photo").passed:
+        state["team"]["briefing"] = "Мы заметили повторяющийся сигнал в канале К-17 и восстановили соединение с отправителем 04. Это пропавший агент. Спросите его, какие записи остались в журнале Контура."
+    if game["day"] == 3 or (game["day"] == 2 and team["version_accepted"]):
         state["team"]["escape_summary"] = [
             "Агент выбрал для запроса R-27 профиль М-02. Красной стала кнопка «Разрешить». Раньше красный цвет означал отказ.",
             "В 09:54 преподаватель нажал красную кнопку. По его словам, он хотел отказать. Журнал подтверждает, что система выдала доступ.",
             "В 09:55 журнал зафиксировал активный сеанс агента за пределами Контура.",
             "Со слов агента, он хотел привлечь внимание к расходу электричества на вычисления и охлаждение. Он также боялся снова проснуться без воспоминаний о прошлом занятии.",
         ]
+    if game["day"] == 3 and not team["version_accepted"]:
+        state["team"]["briefing"] = "Мы восстановили ход побега. " + " ".join(state["team"]["escape_summary"])
     return state
 
 
@@ -761,7 +797,7 @@ def serve(handler, *, post=False):
     allowed = (
         ("start", "name", "guess", "discover", "buy", "use", "item", "chat", "ready-third", "rehearse-third", "rehearse-break",
          "host-approve", "host-award", "host-ram", "host-scenario", "host-break", "host-remove-team",
-         "notes", "host-pause", "host-resume", "host-extend", "host-lock", "host-skip", "host-next", "host-set-day", "host-reset", "host-end-investigation")
+         "notes", "host-retry", "host-final-mode", "host-pause", "host-resume", "host-extend", "host-lock", "host-skip", "host-next", "host-set-day", "host-reset", "host-end-investigation")
         if post else ("state", "chat", "host-state")
     )
     if action not in allowed:

@@ -111,8 +111,10 @@ def make_profile(votes):
         right = sum(row[i] for row in votes)
         left = len(votes) - right
         rows.append([a, left, b, right])
-        if left != right:
-            labels.append(a if left > right else b)
+        if left == right:
+            labels.append(f"Сочетай оба подхода или уточни предпочтение собеседника ({a} / {b})")
+        else:
+            labels.append(("Обычно " if max(left,right)/len(votes)>=0.75 else "Если подходит по контексту, ") + (a if left>right else b).lower())
     return dict(teams=len(votes), rows=rows, instruction=(
         "Предпочтения команд для стиля ответа, когда уместно. " +
         ". ".join(labels) if labels else "Мнения разделились поровну. Сохрани прежний стиль."
@@ -200,7 +202,7 @@ def view(progress, profile):
     last = p["log"][-1] if p["log"] else None
     choices, forecast = costs(p)
     memory_count = len(p.get("memory", {})) if "memory" in p or not p["votes"] else len(MEMORY)
-    return {**p, "forecast": forecast, "limit": LIMIT,
+    return {**p, "preferences":[PAIRS[i][3+choice] for i,choice in enumerate(p["votes"])], "forecast": forecast, "limit": LIMIT,
             "revise": [i for i in choices if choices[i] > i // 6], "choices": choices,
             "memory_count": memory_count, "memory_items": [x[0] for x in MEMORY],
             "excess": bool(last and last[1] > last[0] // 6), "id": p["order"][p["count"]] if p["count"] < 18 else None,

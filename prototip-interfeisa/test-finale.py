@@ -156,6 +156,33 @@ class Finale(unittest.TestCase):
         self.host("skip", team=3, stage="profile")
         self.assertEqual(self.request("a")["task"]["profile"]["teams"], 1)
 
+    def test_host_retry(self):
+        self.host("set-day",day=3,target=1)
+        self.host("lock",teams=[1,2,3])
+        for t in "abc":
+            self.form(t,"vote",range(1,6))
+        for t in "abc":
+            self.form(t,"photo",[1,2,4,5,6])
+        self.assertEqual(self.host("retry")["stage"],"photo")
+        for t in "abc":
+            self.form(t,"photo",[3,7,9,14,18])
+        self.assertEqual(self.host("retry")["result"],"unavailable")
+
+    def test_deadline(self):
+        with self.db:
+            self.db.execute("UPDATE game_rounds SET day_started=? WHERE preview=0",(time.time()-4000,))
+        self.assertEqual(self.vote("a","release")["result"],"paused")
+        self.assertEqual(self.host("final-mode",mode="discussion")["limit_mode"],"discussion")
+        self.assertGreater(self.host("extend",day=3)["seconds"],295)
+
+    def test_rescue(self):
+        self.host("set-day",day=3,target=2)
+        self.assertIn("К-17",self.request("a",path="/api/trader/state")["team"]["briefing"])
+        self.host("set-day",day=2,target=3)
+        self.assertIn("09:55",self.request("a",path="/api/trader/state")["team"]["briefing"])
+        self.assertTrue(agent_chat.direct_archive_reply("Нужна обезличенная копия только для чтения",2)[0])
+        self.assertIn("Сочетай",release.make_profile([[0]*10,[1]*10])["instruction"])
+
     def test_second_day(self):
         with self.db:
             trader.restart_at_day(self.db, self.game(), 2, time.time())
@@ -165,6 +192,9 @@ class Finale(unittest.TestCase):
 
         self.assertNotIn("escape_summary", ready("a")["team"])
         self.assertEqual(ready("a")["result"], "day_not_ready")
+        blocked = self.request("a", dict(action="verdict", question="Версия", day_revision=revision), "/api/agent")
+        self.assertEqual(blocked["result"], "unavailable")
+        self.host("scenario", team=1, material="episode")
         with patch.object(agent_chat, "evaluate_version", return_value=(True, agent_chat.VERDICT_ACCEPTED)):
             reply = self.request("a", dict(action="verdict", question="Версия", day_revision=revision), "/api/agent")
         self.assertTrue(reply["closed"])

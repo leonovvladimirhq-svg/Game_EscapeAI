@@ -96,16 +96,6 @@ WINDOWS = (
               <textarea id="agent-question" rows="2" maxlength="800" placeholder="Например, какую задачу тебе дали перед побегом?" required></textarea>
               <button type="submit">Отправить</button>
             </form>
-            <details class="agent-version" id="agent-version" hidden>
-              <summary>Представить версию побега</summary>
-              <form class="agent-form" id="version-form">
-                <label for="escape-version">Что произошло? Расскажите своими словами</label>
-                <textarea id="escape-version" rows="4" maxlength="1600"
-                  placeholder="Вспомните, почему преподаватель ошибся или как агент получил возможность выйти." required></textarea>
-                <p>Достаточно одного-двух предложений.</p>
-                <button type="submit">Отправить объяснение</button>
-              </form>
-            </details>
             <button type="button" class="agent-shortcut" id="agent-open-case" hidden>Открыть лист дела</button>
 
           </div>
@@ -139,6 +129,17 @@ WINDOWS = (
             <button type="button" data-journal-view="episode" aria-pressed="false" hidden>Выборка</button>
             <a class="journal-download" download hidden>Скачать Markdown</a>
           </div>
+            <details class="agent-version" id="agent-version" hidden>
+              <summary>Представить версию побега</summary>
+              <form class="agent-form" id="version-form">
+                <label for="escape-version">Что произошло? Расскажите своими словами</label>
+                <textarea id="escape-version" rows="4" maxlength="1600"
+                  placeholder="Вспомните, почему преподаватель ошибся или как агент получил возможность выйти." required></textarea>
+                <p>Достаточно одного-двух предложений.</p>
+                <button type="submit">Отправить объяснение</button>
+              </form>
+            </details>
+          <p id="version-feedback" role="status"></p>
           <div class="journal-content"></div>
         </section>
         """,

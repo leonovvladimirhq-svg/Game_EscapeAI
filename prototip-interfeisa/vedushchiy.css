@@ -121,3 +121,6 @@
 #host-phase[data-alert="soon"] { color:#ffd280 }
 #host-phase[data-alert="urgent"] { color:#ff989d; text-shadow:0 0 15px #fd40504a }
 #timer-toggle, #timer-extra { border-color:#52c3b0; color:#98ffe9; background:#102930 }
+
+#stage-actions button { padding:.6rem; margin:.35rem; border:1px solid #64ffe4; background:#102036; color:#64ffe4; cursor:pointer; }
+#host-progress table { width:100%; text-align:left; margin:.7rem 0; color:#a0fff2; }

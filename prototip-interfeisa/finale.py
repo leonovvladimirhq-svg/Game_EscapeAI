@@ -222,6 +222,7 @@ def view(db, game, vote, token):
         "positions": POSITIONS, "options": OPTIONS, "eligible": token in roster and (status != "voting" or token in active or token in cast),
         "submitted": token in cast, "received": len(cast), "total": len(roster & (active | cast.keys())),
     }
+    state["limit_mode"] = trader.final_limit(db,game)
     if status != "voting":
         state["counts"] = {"delete": vote["remove_count"], "release": vote["release_count"]}
     if status == "decided":
@@ -236,6 +237,9 @@ def view(db, game, vote, token):
             revision = 1
         state["revision"] = revision
         state["task"] = branch.view(progress, group_profile(db, game, vote))
+        if winner == "release" and len(progress["votes"])==10 and not state["task"]["profile"]:
+            active = set(json.loads(vote["roster"])) & active_teams(db,game,"profile")
+            state["task"]["waiting"] = [sum(len(load_task(db,game,t,release)[0]["votes"])==10 for t in active), len(active)]
         if progress.get("done"):
             if winner == "delete":
                 if progress.get("epilogue") == 1:
@@ -281,7 +285,11 @@ def serve(handler, *, post=False):
             vote = reconcile(db, game, vote)
         result, feedback = "ok", ""
         if post:
-            result, feedback = apply_action(db, game, vote, token, data)
+            mode = trader.final_limit(db,game)
+            if mode in ("expired","discussion"):
+                result, feedback = "paused", "Время вышло. Дождитесь решения ведущего." if mode=="expired" else "Идёт общее обсуждение."
+            else:
+                result, feedback = apply_action(db, game, vote, token, data)
             vote = election(db, game)
             if vote and vote["status"] == "voting":
                 vote = reconcile(db, game, vote)

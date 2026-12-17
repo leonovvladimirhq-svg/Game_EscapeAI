@@ -86,6 +86,20 @@
 
   function render(next, operation) {
     const {result, feedback: detail, ...publicState} = next;
+    const stopped = ["expired","discussion"].includes(next.limit_mode);
+    for (const target of [feedback,labFeedback]) {
+      const panel = target.parentElement;
+      let note = panel.querySelector(".limit-message");
+      if (!note) {
+        note = document.createElement("p");
+        note.className = "limit-message";
+        note.setAttribute("role","status");
+        target.before(note);
+      }
+      note.textContent = ({expired:"Время вышло. Ждём решения ведущего.", discussion:"Обсудите итоги с ведущим.",finish:"Завершите задания без таймера."})[next.limit_mode] || "";
+      note.hidden = !next.limit_mode;
+    }
+    content.inert = lab.inert = stopped;
     const fingerprintNext = JSON.stringify(publicState);
     if (feedback.textContent && !dialog.open) notify("");
     const inlineReason = operation === "model" && result === "advanced" &&

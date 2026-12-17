@@ -365,8 +365,20 @@ function updateTrader(state) {
   syncAgentWindow();
   const balance = String(team.balance);
   if (ramCount.textContent !== balance) ramCount.textContent = balance;
-  message(document.querySelector("#time-bonus"), team.bonus_day > team.day ?
-    `Бонус команды: день ${team.bonus_day} начнётся с 60:00.` : "");
+  message(document.querySelector("#time-bonus"), team.sponsor ?
+    `Команда «${team.sponsor}» добавила всем 10 минут на следующий день.` : "");
+  if (team.sponsor && team.sponsor !== previous?.sponsor && team.phase === "night") showToast("Команда «" + team.sponsor + "» добавила всем 10 минут на следующий день.");
+  const noticeKey = "lab-report-" + [state.round, team.day_revision, team.nickname, team.day].join("-");
+  if (team.briefing && !localStorage.getItem(noticeKey) && !document.querySelector("#lab-report")) {
+    const box = document.createElement("dialog");
+    box.id = "lab-report";
+    box.innerHTML = "<h2>Сообщение лаборатории</h2><p></p><button>Прочитано</button>";
+    box.querySelector("p").textContent = team.briefing;
+    box.onclose = () => { localStorage.setItem(noticeKey,"1"); box.remove(); };
+    box.querySelector("button").onclick = () => box.close();
+    document.body.append(box);
+    box.showModal();
+  }
   discoveryEntry.hidden = !team.rewards.includes("desktop");
   if (team.age_claimed) {
     askMerchant.hidden = true;
@@ -374,7 +386,7 @@ function updateTrader(state) {
     message(ageMessage, team.age_won ? ageSuccess : "Другая команда уже напомнила роботу его возраст.");
   }
   for (const button of buyButtons) {
-    const bought = team.purchased.includes(Number(button.dataset.buy));
+    const bought = team.purchased.includes(Number(button.dataset.buy)) || (button.dataset.buy === "1" && Boolean(team.sponsor));
     button.disabled = bought;
     button.textContent = bought ? "Куплено" : "Купить";
     if (bought) button.setAttribute("aria-label", `${button.closest("article").querySelector("h4").textContent} — куплено`);
@@ -845,7 +857,7 @@ function updateHelp() {
     team.day === 2 ? team.version_accepted ? "Сверьте выводы в листе дела и отметьте готовность к третьему дню." :
     !team.journal_steps ? "Спросите агента, какие записи помогут проверить его рассказ. Уточните у преподавателя время события." :
     team.journal_steps < 3 ? "Уточните у агента границы эпизода и обсудите, как получить копию без личных данных." :
-    "В журнале ищите время и номера запросов. Нажмите метку утраченного фрагмента. Сравните записи с показаниями и представьте версию в окне агента." :
+    "В журнале ищите время и номера запросов. Нажмите метку утраченного фрагмента. Сравните записи с показаниями и представьте версию в журнале." :
     team.agent_departed || team.agent_deleted ? "Вернитесь в лабораторию и прочитайте письма. Обсудите последствия решения." :
     team.help_archived ? "В управлении сервером изучите схему. Проверьте назначение файлов и выясните, кто выбирает действия в каждом процессе." :
     team.agent_departed === false ? "В настройках агента снизьте расход, подберите навыки, настройте память и сравните ответы. Дождитесь общего профиля." :

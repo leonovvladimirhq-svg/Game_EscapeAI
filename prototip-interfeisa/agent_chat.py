@@ -121,7 +121,7 @@ ARCHIVE_REPLIES = (
     "и скажите мне, какой отрезок нужен для вашей проверки. Журнал можно открыть кнопкой в этом окне.",
     "В журнале появилась выборка из 50 записей за 09:51–09:55. "
     "В каком виде вы хотите получить копию для сверки и какие сведения стоит убрать?",
-    "Копия готова к сверке. Когда соберёте улики, можете представить версию побега.",
+    "Копия готова к сверке. Когда соберёте улики, откройте в журнале «Представить версию побега».",
 )
 ARCHIVE_QUESTIONS = (
     "Вам нужен журнал действий Контура?",
@@ -212,7 +212,9 @@ def direct_archive_reply(question, step):
             words = set(re.findall(r"\w+", ARCHIVE_TIMES.sub(" ", question.casefold())))
             if words <= ARCHIVE_RANGE_WORDS or ARCHIVE_RANGE_REQUEST.search(normalized):
                 return True, "По этому времени можно выделить запрос, клик и события сразу после него."
-    if step == 2 and ARCHIVE_READ_COPY.search(normalized) and ARCHIVE_REDACTION.search(normalized):
+    if (step == 2 and not re.search(r"\bне (?:обезлич|анонимиз|удал|скры|убир)", normalized)
+            and (ARCHIVE_READ_COPY.search(normalized) or re.search(r"без (?:права )?редактирования|режим\w* просмотра|только просмотр", normalized))
+            and (ARCHIVE_REDACTION.search(normalized) or re.search(r"\b(?:обезлич\w*|анонимиз\w*|без фамилий|без персональной информации)\b",normalized))):
         return True, "Подойдёт копия для сверки с обезличенными записями."
     return None
 
@@ -266,10 +268,16 @@ def evaluate_version(version):
     if OPPOSITE_VERDICT.search(text):
         return False, VERDICT_HINTS[hint]
     if connected:
+        if os.environ.get("GAMEAI_AGENT_MODEL"):
+            met, detail = archive_answer(request_reply(VERDICT_PROMPT, [], version, structured=True))
+            if detail:
+                return met, VERDICT_ACCEPTED if met else VERDICT_HINTS.get(detail.casefold(), VERDICT_HINTS[hint])
         return True, VERDICT_ACCEPTED
     if not any((changed, mistake, granted, escaped)) and len(text.split()) < 4:
         return False, VERDICT_HINTS[hint]
     met, detail = archive_answer(request_reply(VERDICT_PROMPT, [], version, structured=True))
+    if detail is None:
+        return False, None
     return met, VERDICT_ACCEPTED if met else VERDICT_HINTS.get((detail or "").casefold(), VERDICT_HINTS[hint])
 
 
@@ -469,6 +477,8 @@ def serve(handler, *, post=False):
         steps = action_journal.progress(db, token)
         if post and channel_closed(db, game, token):
             result = "closed"
+        elif post and verdict and game["day"] == 2 and steps < action_journal.EPISODE_STEP:
+            result, feedback = "unavailable", "Сначала запросите выборку из журнала."
         elif post and verdict and game["day"] != 2:
             result, feedback = "unavailable", "Версия побега уже принята. Сейчас можно обсудить мотив агента."
         elif post:

@@ -81,7 +81,7 @@ function teamEntry(team, scenario) {
   const details = [phase];
   if (scenario) {
     if (team.version_accepted) details.push(team.third_ready ? "Готовы к третьему дню" : "Версия зачтена");
-    if (team.journal_steps) details.push(team.journal_steps >= 3 ? "Выборка открыта" : "Журнал открыт");
+    if (team.journal_steps) details.push(["","Журнал открыт","Выборка получена","Копия согласована"][team.journal_steps]);
   }
   if (team.inventory.length) details.push(team.inventory.join(", "));
   item.append(heading, element("p", details.join(" · "), "host-team-details"));
@@ -177,6 +177,25 @@ function renderFinale(finale) {
 function render(updated) {
   state = updated;
   updatedAt = performance.now();
+  let actions = byId("stage-actions");
+  if (!actions) {
+    actions = element("div","");
+    actions.id = "stage-actions";
+    byId("stage-info").after(actions);
+  }
+  const key = JSON.stringify([state.stage_label,state.limit_mode,!!state.finale,state.round,state.day_revision]);
+  if (actions.dataset.key !== key) {
+    actions.dataset.key = key;
+    actions.replaceChildren();
+    if (state.stage_label === "Разбор фотографий") actions.append(control("Повторить выбор кадров","host-retry",{},
+      {confirmText:"Заново открыть выбор кадров всем командам? Прежние голоса за фото сбросятся. Посты и таймер сохранятся."}));
+    if (state.limit_mode) {
+      actions.append(element("p", {expired:"Время вышло. Действия приостановлены.",finish:"Доработка без таймера",discussion:"Общее обсуждение"}[state.limit_mode]),
+        control("Продлить на 5 минут","host-extend",{day:3}));
+      if (state.finale) actions.append(control("Разрешить завершить задания","host-final-mode",{mode:"finish"}));
+      actions.append(control("Общее обсуждение","host-final-mode",{mode:"discussion"}));
+    }
+  }
   byId("registration").textContent = (state.locked ? "Запись закрыта" : "Запись открыта") + " · команд " + state.teams.length;
   byId("lock-teams").hidden = state.locked;
   byId("lock-teams").disabled = !state.teams.length;
@@ -198,6 +217,18 @@ function render(updated) {
   progress.hidden = state.day !== 2;
   const playing = state.teams.filter((team) => team.phase !== "setup");
   progress.textContent = `Версии зачтены у ${playing.filter((team) => team.version_accepted).length} из ${playing.length} команд. Готовы к переходу — ${playing.filter((team) => team.third_ready).length}.`;
+  if (state.day === 2) {
+    const table = element("table","");
+    const head = table.createTHead().insertRow();
+    for (const title of ["Команда","Журнал","Выборка","Версия","Готовы"]) head.append(element("th",title));
+    const body = table.createTBody();
+    for (const t of state.teams) {
+      const row = body.insertRow();
+      row.append(element("th",t.nickname));
+      for (const ok of [t.journal_steps>=1,t.journal_steps>=2,t.version_accepted,t.third_ready]) row.insertCell().textContent = ok ? "Да" : "—";
+    }
+    progress.append(table);
+  }
   document.title = state.pending.length ? `(${state.pending.length}) Панель ведущего — Побег ИИ` : "Панель ведущего — Побег ИИ";
 
   const nextSignature = JSON.stringify([state.round, state.stage, scenario, state.pending, state.teams, state.finale]);

@@ -64,7 +64,7 @@
     closed = data.closed;
     versionAccepted ||= data.versionAccepted;
     form.hidden = closed;
-    versionPanel.hidden = day !== 2 || closed || versionAccepted;
+    versionPanel.hidden = day !== 2 || journalSteps < 2 || closed || versionAccepted;
     caseButton.hidden = day !== 2 || !versionAccepted;
     if (day === 3) input.placeholder = "Например, что помогло бы проверить расход ресурсов?";
     showMessages(data.messages);
@@ -99,6 +99,13 @@
   });
   window.addEventListener("gameai:finale-decided", refresh);
 
+  const verdictNote = document.querySelector("#version-feedback");
+  const retry = document.createElement("button");
+  retry.type = "button";
+  retry.textContent = "Повторить отправку";
+  retry.hidden = true;
+  button.after(retry);
+  retry.onclick = () => form.requestSubmit();
   async function send(payload, focusTarget) {
     if (!payload.question || sending || closed) return;
     const activeButton = payload.action === "verdict" ? versionButton : button;
@@ -106,6 +113,9 @@
     sending = button.disabled = versionButton.disabled = input.readOnly = version.readOnly = true;
     activeButton.dataset.pending = "";
     activeButton.textContent = pendingLabel;
+    retry.hidden = true;
+    const isVersion = payload.action === "verdict";
+    if (isVersion) verdictNote.textContent = pendingLabel;
     showStatus(pendingLabel);
     try {
       const response = await exchange({
@@ -113,10 +123,17 @@
         headers: {"Content-Type": "application/json"},
         body: JSON.stringify({...payload, day_revision: phase?.dayRevision ?? 0}),
       });
+      if (response.result === "offline") response.feedback = "Связь прервалась. Текст остался в поле. Повторите отправку.";
       applyConversation(response);
+      retry.hidden = isVersion || response.result !== "offline";
+      if (isVersion) verdictNote.textContent = response.result === "verified"
+        ? "Версия зачтена. Прочитайте признание в окне агента и откройте лист дела."
+        : response.feedback || response.messages.at(-1)?.content || "Уточните версию.";
       if (response.result === "verified") window.dispatchEvent(new Event("gameai:version-verified"));
       if (payload.action === "chat" && response.result === "ok" && input.value.trim() === payload.question) input.value = "";
     } catch {
+      if (isVersion) verdictNote.textContent = "Связь прервалась. Отправьте объяснение ещё раз.";
+      else retry.hidden = false;
       showStatus("Связь прервалась. Отправь вопрос ещё раз.");
     } finally {
       sending = button.disabled = versionButton.disabled = input.readOnly = version.readOnly = false;

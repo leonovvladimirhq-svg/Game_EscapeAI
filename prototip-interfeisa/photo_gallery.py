@@ -98,7 +98,7 @@ def render(query, preview, state, round_number, day_revision, status, standings,
                 "pending": "Запрос на вторую попытку ожидает ведущего.",
                 "used": "Вторая попытка команды использована.",
             }
-            text = retry_messages.get(state.retry, "Попытка №2 доступна у торговца ночью.")
+            text = retry_messages.get(state.retry, "Попросите ведущего заново открыть выбор кадров для всех команд.")
             status = f'<p role="status">Закрытый канал пока недоступен. {text}</p>'
             status += f'<p><a href="{gallery_url}">Обновить итоги</a></p>'
     if not voting:
