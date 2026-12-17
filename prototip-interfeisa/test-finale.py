@@ -136,6 +136,25 @@ class Finale(unittest.TestCase):
                 trader.advance_after_night()
             self.assertEqual(self.game()["day"], day+1)
 
+    def test_agent_context(self):
+        self.host("set-day",day=3,target=1)
+        self.host("lock",teams=[1,2,3])
+        for t in "abc":
+            self.form(t,"vote",range(1,6))
+        self.form("a","photo",[3,7,9,14,18])
+        self.host("set-day",day=1,target=2)
+        self.host("scenario",team=1,material="episode")
+        a=agent_chat.team_prompt(self.db,"a","Помнишь нас?")
+        b=agent_chat.team_prompt(self.db,"b","Помнишь нас?")
+        for value in ("Команда a","[3, 7, 9, 14, 18]","согласована копия"):
+            self.assertIn(value,a)
+            self.assertNotIn(value,b)
+        self.assertNotIn("Команда b",a)
+        q="Привет, помнишь нас? Какие кадры мы отметили?"
+        self.assertIn("3, 7, 9, 14, 18",agent_chat.recall_selection(self.db,"a",q))
+        self.assertIsNone(agent_chat.recall_selection(self.db,"b",q))
+        self.assertIsNone(agent_chat.recall_selection(self.db,"a","Какие кадры мы и другие команды выбрали?"))
+
     def test_team_memory(self):
         self.host("set-day", day=3, target=2)
         with self.db:
