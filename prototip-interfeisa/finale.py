@@ -236,7 +236,8 @@ def view(db, game, vote, token):
         state["task"] = branch.view(progress, group_profile(db, game, vote))
         if progress.get("done"):
             if winner == "delete":
-                state["letter"] = LETTERS[winner]
+                if progress.get("epilogue") == 1:
+                    state["epilogue"] = LETTERS[winner]
             else:
                 index = progress.get("epilogue", 0)
                 if index < len(release.EPILOGUE):

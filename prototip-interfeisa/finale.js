@@ -151,16 +151,10 @@
           dialog.close();
           showLab(true);
         });
-        if (state.letter) {
-          const letter = element("article");
-          letter.className = "finale-letter";
-          element("h3", state.letter[0], letter);
-          element("p", state.letter[1], letter);
-        }
-        if (!removal && state.task.done) showMail();
+        if (state.task.done) showMail();
         const draw = removal ? window.renderRemoval : window.renderRelease;
         const revision = state.revision;
-        draw(lab, {...state.task, letter: state.letter}, (data) => send({...data, action: "task", revision}));
+        draw(lab, state.task, (data) => send({...data, action: "task", revision}));
       }
     }
     fingerprint = fingerprintNext;

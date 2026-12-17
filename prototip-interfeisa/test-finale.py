@@ -152,7 +152,12 @@ class Finale(unittest.TestCase):
             for i, f in enumerate(removal.FLOWS):
                 s = self.task(token, s, "classify", i=i, value=f[-1])
             final = self.task(token, s, "finish")
-            self.assertIn("letter", final)
+            self.assertNotIn("letter", final)
+            self.assertNotIn("epilogue", final)
+            self.task(token, final, "continue", "try_again")
+            letter = self.task(token, final, "epilogue")
+            self.assertEqual(self.request(token)["epilogue"][0], "Письмо лаборатории")
+            self.assertNotIn("epilogue", self.task(token, letter, "continue"))
             self.assertIn("journal.log", final["task"]["archive"])
             self.assertFalse(final["task"]["files"])
             self.assertTrue(finale.desktop_flags(self.db, self.game(), token)["agent_deleted"])

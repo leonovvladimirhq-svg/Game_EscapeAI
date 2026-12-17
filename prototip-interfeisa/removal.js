@@ -12,23 +12,48 @@
     "Модель": "Получает запрос и контекст. Предлагает ответ или следующий шаг. Здесь файлы с параметрами модели хранятся во внешнем сервисе. Удаление копии № 04 их не затронет."
   };
   const labels = {remove: "Удалить", archive: "В архив", keep: "Оставить"};
-  const tabs = ["Обзор сервера", "Устройство агента", "Файловая система", "Рабочие процессы", "Журнал событий", "Архив"];
-  const route = ["Браузер", "Сервер", "Программа агента", "Инструкции", "Память", "База данных", "Навыки", "Модель", "Программа агента", "Сервер", "Браузер"];
-  let previous, page, selected, part, confirm, animate;
+  const stages = ["Изучить устройство сервера", "Разобрать файлы агента", "Определить рабочие процессы", "Удалить ИИ-агента"];
+  const references = ["Обзор сервера", "Журнал событий", "Архив"];
+  // Координаты узлов на сетке. Между соседними узлами оставлена ячейка для стрелки.
+  const nodes = {
+    "Браузер": [1,1], "Сервер": [3,1], "Навыки": [5,1],
+    "Инструкции": [1,3], "Программа агента": [3,3], "Память": [5,3],
+    "Модель": [3,5], "База данных": [5,5],
+  };
+  const path = [
+    ["Браузер", "Вы отправляете запрос «Найди второй источник»."],
+    ["Сервер", "Сервер передаёт запрос программе агента."],
+    ["Программа агента", "Агент собирает сведения для модели."],
+    ["Инструкции", "По правилам помощника нужно сравнить два независимых источника."],
+    ["Программа агента", "О чём вы говорили раньше? Агент запрашивает контекст."],
+    ["Память", "Нужна ссылка из предыдущего сообщения."],
+    ["База данных", "В истории беседы нашлась первая статья."],
+    ["Память", "Ссылка добавлена к запросу."],
+    ["Программа агента", "Агент выбирает навык проверки источников."],
+    ["Навыки", "Найти независимую публикацию, сверить факт и указать ссылки."],
+    ["Программа агента", "Агент передаёт модели вопрос, ссылку и правила проверки."],
+    ["Модель", "Модель предлагает поисковый запрос."],
+    ["Программа агента", "Агент выполняет разрешённый поиск и отправляет найденную статью модели."],
+    ["Модель", "Модель сравнивает статьи и готовит ответ со ссылками."],
+    ["Программа агента", "Агент возвращает результат."],
+    ["Сервер", "Сервер отправляет ответ в браузер."],
+    ["Браузер", "Ответ получен. Теперь вы можете сами сверить оба источника."],
+  ];
+  let previous, page, selected, animate;
 
   window.renderRemoval = (root, task, send) => {
     const {explored, files, marks, checked, flows, solved, done} = task;
     const complete = checked && solved.length === flows.length;
     const changed = !previous || previous.done !== done || previous.explored !== explored ||
       previous.checked !== checked || previous.solved.length !== solved.length;
-    const status = done ? "Копия удалена" : complete ? "Готово к удалению" : "Копия работает";
+    const step = done ? 4 : complete ? 3 : checked ? 2 : explored ? 1 : 0;
     const next = () => files.findIndex((_, i) => !marks[i]);
     if (changed) {
+      root.parentElement.scrollTop = 0;
       animate = done && previous?.done === false;
       page = done || complete || !explored ? 0 : checked ? 3 : 2;
       selected = checked ? flows.findIndex((_, i) => !solved.includes(i)) : Math.max(0, next());
-      confirm = false;
-      part = 0;
+
     } else if (page === 2 && !checked && previous.marks[selected] !== marks[selected] && next() >= 0) {
       selected = next();
     }
@@ -50,9 +75,10 @@
     const grid = node => el(node, "div", "", "rm-grid");
     function go(index) {
       page = index;
+      root.parentElement.scrollTop = 0;
       if (page === 2) selected = Math.max(0, next());
       if (page === 3) selected = Math.max(0, flows.findIndex((_, k) => !solved.includes(k)));
-      confirm = false;
+
       render();
     }
 
@@ -60,13 +86,14 @@
       root.replaceChildren();
       const panel = el(root, "section", "", "rm-panel");
       el(panel, "div", "КОНТУР  /  Учебный сервер № 04   •   В сети", "rm-id");
-      el(panel, "h3", status + "   ·   Этапы " + (+explored + Number(checked) + Number(complete)) + "/3");
-      const nav = el(panel, "nav", "", "rm-nav");
-      tabs.forEach((name, i) => {
-        button(nav, name, () => go(i), i === page ? "active" : "").disabled = (i === 2 && (!explored || done)) || (i === 3 && (!checked || done));
-      });
+      if (page) {
+        button(panel, "← К заданиям", () => go(0));
+        el(panel, "h3", page === 7 ? stages[3] : page === 6 ? references[0] : page >= 4 ? references[page-3] : stages[page-1]);
+      }
       const main = el(panel, "div", "", "rm-main");
-      if (page === 0) overview(main);
+      if (page === 0) home(main);
+      if (page === 6) overview(main);
+      if (page === 7) confirmRemoval(main);
       if (page === 1) diagram(main);
       if (page === 2) explorer(main);
       if (page === 3) processes(main);
@@ -88,19 +115,42 @@
       }
     }
 
-    function overview(main) {
+    function home(main) {
       if (done) {
-        const log = ["Программа остановлена", "Подключения закрыты", "Материалы дела в архиве", "Копия № 04 удалена", "Другие проекты работают"];
+        el(main, "h3", "Копия № 04 удалена");
+        const log = ["Программа остановлена", "Подключения закрыты", "Материалы дела в архиве", "Другие проекты работают"];
         log.forEach((text, i) => {
           el(main, "div", "✓  " + text, animate ? "rm-step" : "").style.animationDelay = i * .4 + "s";
         });
-        const letter = el(main, "article", "", animate ? "rm-step" : "");
-        letter.style.animationDelay = "2s";
-        el(letter, "h3", "Письмо лаборатории");
-        el(letter, "p", task.letter?.body || task.letter?.[1] || "Копия остановлена. Протокол с вашими выводами принят. Спасибо, что довели дело до конца. Лаборатория закрывает дело.");
+        if (!task.epilogue) {
+          const next = button(main, "Перейти к эпилогу", () => send({op: "epilogue"}), "active rm-cta");
+          if (animate) {
+            next.disabled = true;
+            setTimeout(() => { next.disabled = false; }, 1600);
+          }
+        } else if (task.epilogue === 2) el(main, "h3", "Дело закрыто");
         animate = false;
-        return;
+      } else {
+        el(main, "h3", "Задания команды · " + step + " из 4");
+        el(main, "p", "Удалите только копию № 04. Сохраните улики и оставьте другие проекты в работе.");
+        const list = el(main, "div", "", "rm-stages");
+        const counts = ["Схема запроса", Object.keys(marks).length + " из " + files.length,
+          solved.length + " из " + flows.length, "Подтверждение"];
+        stages.forEach((title, i) => {
+          const row = button(list, "", () => go([1,2,3,7][i]), i === step ? "active" : "");
+          row.disabled = i > step;
+          el(row, "b", i < step ? "✓" : "0" + (i+1));
+          el(row, "span", title);
+          el(row, "small", i < step ? "Выполнено" : i > step ? "Пока закрыто" : counts[i] + " →");
+        });
       }
+      el(main, "h3", "Справочные материалы");
+      const links = grid(main);
+      references.forEach((title, i) => button(links, title, () => go([6,4,5][i])));
+    }
+
+    function overview(main) {
+      el(main, "p", parts["Сервер"]);
       const gauges = grid(main);
       ["Процессор", "ОЗУ", "Хранилище"].forEach((name, i) => {
         const amount = [35, 65, 50][i];
@@ -109,52 +159,90 @@
         gauge.max = 100;
         gauge.value = amount;
       });
-      if (complete) {
-        el(main, "h3", "Проверка завершена. Рабочие процессы разобраны.");
-        for (const [action, title] of Object.entries(labels)) {
-          el(main, "p", title + " • " + Object.values(marks).filter(x => x === action).length);
-        }
-        if (confirm) {
-          el(main, "p", "Переписка с копией № 04 станет недоступна. Удалить её из учебной системы?");
-          button(main, "Вернуться", () => go(0));
-          button(main, "Подтвердить удаление", () => send({op: "finish"}), "danger");
-        } else button(main, "Удалить ИИ-агента", () => { confirm = true; render(); }, "danger");
-      } else {
-        el(main, "p", "На одном сервере работают три проекта. Удалите только копию № 04. Сохраните доказательства и оставьте другие приложения в рабочем состоянии.");
-        button(main, !explored ? "Изучить схему" : checked ? "Разобрать процессы" : "Разобрать файлы", () => go(!explored ? 1 : checked ? 3 : 2), "active");
+    }
+
+    function confirmRemoval(main) {
+      for (const [action, title] of Object.entries(labels)) {
+        el(main, "p", title + " • " + Object.values(marks).filter(x => x === action).length);
       }
+      el(main, "p", "Переписка с копией № 04 станет недоступна. Удалить её из учебной системы?");
+      button(main, "Подтвердить удаление", () => send({op: "finish"}), "danger");
     }
 
     function diagram(main) {
-      el(main, "p", "Как проходит запрос «Найди второй источник»? Выберите компонент или запустите показ.");
-      const box = grid(main);
-      const detail = el(main, "article");
-      const names = Object.keys(parts);
-      function show(i) {
-        part = i;
-        [...box.children].forEach((b, k) => b.classList.toggle("active", i === k));
-        detail.textContent = parts[names[i]];
+      el(main, "p", "Как проходит запрос «Найди второй источник»? Выберите узел или запустите показ.");
+      const box = el(main, "div", "", "rm-map");
+      const detail = el(main, "article", "", "rm-explanation");
+      const buttons = {};
+      const arrows = new Map();
+      let timer, index = 0, playing = false, paused = false;
+      function highlight(name, text) {
+        for (const key of Object.keys(buttons)) buttons[key].classList.toggle("active", key === name);
+        detail.textContent = text;
       }
-      let playing = false;
-      names.forEach((name, i) => button(box, name, () => { if (!playing) show(i); }));
-      show(part);
-      const play = button(main, "Отправить запрос", () => {
-        playing = play.disabled = true;
-        let i = 0;
-        function tick() {
-          if (!box.isConnected) return;
-          const name = route[i++];
-          show(names.indexOf(name));
-          play.textContent = route.slice(0, i).join(" → ");
-          if (i < route.length) setTimeout(tick, 750);
-          else {
-            playing = play.disabled = false;
-            detail.textContent = "Ответ вернулся в браузер. Можно сверить оба источника.";
-          }
+      function position(node, x, y) {
+        node.style.gridColumn = x;
+        node.style.gridRow = y;
+      }
+      for (const [name, [x,y]] of Object.entries(nodes)) {
+        const node = buttons[name] = button(box, name, () => {
+          stop();
+          highlight(name, parts[name]);
+        });
+        position(node, x, y);
+      }
+      for (let i = 1; i < path.length; i++) {
+        const [x,y] = nodes[path[i-1][0]], [a,b] = nodes[path[i][0]];
+        const key = (x+a) + "/" + (y+b);
+        if (arrows.has(key)) continue;
+        const arrow = el(box, "span", "↔", "rm-arrow");
+        arrow.setAttribute("aria-hidden", "true");
+        position(arrow, (x+a)/2, (y+b)/2);
+        arrow.style.rotate = Math.atan2(b-y,a-x) + "rad";
+        arrows.set(key, arrow);
+      }
+      function stop() {
+        clearTimeout(timer);
+        playing = paused = false;
+        play.textContent = "Отправить запрос";
+        for (const arrow of arrows.values()) {
+          arrow.classList.remove("moving");
+          arrow.textContent = "↔";
         }
-        tick();
+      }
+      function tick() {
+        if (!box.isConnected) return;
+        stop();
+        const [name, text] = path[index];
+        highlight(name, (index+1) + "/" + path.length + " · " + text);
+        if (index === path.length-1) {
+          index = 0;
+          play.textContent = "Повторить показ";
+          return;
+        }
+        const [x,y] = nodes[name], [a,b] = nodes[path[index+1][0]];
+        const arrow = arrows.get((x+a) + "/" + (y+b));
+        arrow.style.rotate = Math.atan2(b-y,a-x) + "rad";
+        arrow.textContent = "→";
+        arrow.classList.add("moving");
+        playing = true;
+        play.textContent = "Пауза";
+        timer = setTimeout(() => { index++; tick(); }, 2300);
+      }
+      const play = button(main, "Отправить запрос", () => {
+        if (playing) {
+          playing = false;
+          paused = true;
+          box.querySelector(".moving")?.classList.remove("moving");
+          clearTimeout(timer);
+          play.textContent = "Продолжить показ";
+        } else {
+          if (!paused) index = 0;
+          tick();
+        }
       });
-      if (!done) button(main, "Перейти к файлам", () => explored ? go(2) : send({op: "explore"}), "active");
+      highlight("Браузер", parts["Браузер"]);
+      button(main, "Перейти к файлам", () => explored ? go(2) : send({op: "explore"}), "active");
     }
 
     function explorer(main) {

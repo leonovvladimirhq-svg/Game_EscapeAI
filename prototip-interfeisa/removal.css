@@ -1,4 +1,4 @@
-.rm-panel { overflow-wrap: anywhere; color: var(--text); }
+.rm-panel { padding: clamp(.5rem, 2vw, 1.4rem); max-width: 62rem; margin: auto; overflow-wrap: anywhere; color: var(--text); }
 .rm-panel h3 { margin: .5rem 0; color: var(--amber); }
 .rm-id { color: var(--mint); font: 600 1rem/1.5 var(--mono); }
 .rm-panel button {
@@ -11,11 +11,11 @@
 }
 .rm-panel button.danger { color: #ffaba2; border-color: #db776e; }
 .rm-panel button:disabled { opacity: .48; cursor: default; }
-.rm-nav, .rm-grid {
+.rm-grid {
   display: grid; grid-template-columns: repeat(auto-fit,minmax(min(150px,100%),1fr));
   gap: .3rem; margin-block: .6rem;
 }
-.rm-nav { padding-bottom: .65rem; border-bottom: 1px solid var(--line); }
+
 .rm-grid > div, .rm-panel article {
   padding: .85rem; background: var(--base); border-left: 2px solid var(--mint);
   border-radius: 4px; margin-block: .5rem;
@@ -35,4 +35,33 @@
 @media (prefers-reduced-motion: no-preference) {
   .rm-step { animation: rm-reveal .38s backwards; }
   @keyframes rm-reveal { from { opacity: 0; transform: translateY(5px); } }
+}
+
+.rm-stages { display: grid; gap: .35rem; margin: .8rem 0 1.25rem; }
+.rm-stages button { display: grid; grid-template-columns: 2rem 1fr auto; align-items: center; gap: .5rem; text-align: left; padding: .85rem; }
+.rm-stages b { font-family: var(--mono); color: var(--mint); }
+.rm-stages .active small { color: var(--mint); }
+.rm-panel .rm-cta { margin: 1.2rem 0; padding: .8rem 1.2rem; }
+.rm-map {
+  display: grid; grid-template-columns: 1fr 8% 1fr 8% 1fr;
+  grid-template-rows: auto 2rem auto 2rem auto;
+  background: radial-gradient(circle, #315c5e70 1px, transparent 1px) 0 0 / 16px 16px, var(--base);
+  border: 1px solid var(--line); border-radius: .65rem; padding: clamp(.25rem, 1vw, 1rem);
+}
+.rm-map button { margin: 0; background: #10272d; min-height: 3rem; }
+.rm-arrow { place-self: center; position: relative; font: 1.5rem/1 var(--mono); color: #76979d; }
+.rm-arrow.moving { color: var(--amber); }
+.rm-panel .rm-explanation { min-height: 4.5rem; }
+@media (prefers-reduced-motion: no-preference) {
+  .rm-arrow.moving::after {
+    content: ""; position: absolute; top: calc(50% - 3px); left: 50%; width: 6px; height: 6px;
+    background: var(--amber); border-radius: 50%; box-shadow: 0 0 9px var(--amber);
+    animation: rm-packet 1.1s linear 2;
+  }
+  @keyframes rm-packet { from { transform: translateX(-.72em); } to { transform: translateX(.48em); } }
+}
+@media (max-width: 560px) {
+  .rm-stages button { grid-template-columns: 1.6rem 1fr; }
+  .rm-stages small { grid-column: 2; }
+  .rm-map button { font-size: .79rem; padding: .25rem; }
 }

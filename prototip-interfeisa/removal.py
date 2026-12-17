@@ -57,6 +57,12 @@ def view(p, profile):
 def apply(p, data, profile):
     op, i, value = data.get("op"), data.get("i"), data.get("value")
     if p["done"]:
+        if op == "epilogue" and not p.get("epilogue"):
+            p["epilogue"] = 1
+            return True, ""
+        if op == "continue" and p.get("epilogue") == 1:
+            p["epilogue"] = 2
+            return True, ""
         return False, "Копия уже удалена."
     if op == "explore" and not p["explored"]:
         p["explored"] = True
