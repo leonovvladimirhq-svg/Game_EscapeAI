@@ -435,7 +435,11 @@ button { color: inherit; cursor: pointer; }
 .agent-version summary { color: var(--amber); font-weight: 650; cursor: pointer; }
 .agent-version p { margin: 0; color: var(--muted); font-size: .85rem; }
 .agent-shortcut { align-self: start; margin-top: 1rem; }
-.case-decision { margin-top: .75rem; }
+#escape-report { line-height: 1.45; }
+#escape-report h3, #escape-report h4 { margin: 0 0 .45rem; color: var(--amber); }
+#escape-report p, #case-progress { margin-bottom: .8rem; }
+#case-progress { color: var(--muted); }
+.case-decision { margin-bottom: .75rem; }
 .finale-dialog {
   width: min(660px, calc(100vw - 24px));
   max-height: min(780px, calc(100dvh - 24px));

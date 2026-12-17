@@ -133,7 +133,7 @@ WINDOWS = (
               </form>
             </details>
             <button type="button" class="agent-shortcut" id="agent-open-case" hidden>Открыть лист дела</button>
-            <button type="button" class="agent-shortcut" id="agent-next-day" hidden>Начать день 3</button>
+
           </div>
         </div>
         """,
@@ -174,10 +174,18 @@ WINDOWS = (
         "notes", "Лист дела", "▤",
         """
         <div class="simple-body">
+          <section id="escape-report" hidden>
+            <h3>Как произошёл побег</h3>
+            <div id="escape-facts"></div>
+            <h4>Почему агент ушёл</h4>
+            <p id="escape-motive"></p>
+          </section>
+          <button type="button" class="case-decision" id="agent-next-day" hidden>Перейти к третьему дню</button>
+          <p id="case-progress" role="status" hidden></p>
+          <button type="button" class="case-decision" id="open-finale" hidden>Принять решение</button>
           <label for="case-notes">Заметки</label>
           <textarea id="case-notes" rows="5"
             placeholder="Что стоит проверить?"></textarea>
-          <button type="button" class="case-decision" id="open-finale" hidden>Принять решение</button>
         </div>
         """,
     ),

@@ -677,13 +677,33 @@ function syncAgentWindow() {
     restore(agentWindow);
     window.dispatchEvent(new CustomEvent("gameai:agent-ready", {detail: previewQuery}));
   }
+  const summary = team.escape_summary;
+  const report = document.querySelector("#escape-report");
+  if (summary && report.hidden) {
+    document.querySelector("#escape-facts").replaceChildren(...summary.slice(0, 3).map(text => {
+      const paragraph = document.createElement("p");
+      paragraph.textContent = text;
+      return paragraph;
+    }));
+    document.querySelector("#escape-motive").textContent = summary[3];
+  }
+  report.hidden = !summary;
+  const next = document.querySelector("#agent-next-day");
+  next.hidden = !team.rehearse_third && !(summary && team.day === 2 && team.phase === "day" && !team.third_ready);
+  const waiting = team.day === 2 && team.phase === "day" && team.third_ready;
+  message(document.querySelector("#case-progress"), waiting
+    ? "Вы готовы. Ждём остальные команды."
+    : summary && team.day === 2 && team.phase === "night"
+      ? "Идёт перерыв. Третий день начнётся после него."
+    : !next.hidden && !team.rehearse_third
+      ? "Когда все команды будут готовы, начнётся общий перерыв на 10 минут. Затем откроется третий день."
+      : "");
   const phaseKey = `${team.day}:${team.agent_closed}:${team.rehearse_third}:${team.rehearse_break}:${team.journal_steps}:${team.version_accepted}`;
   if (agentPhaseKey === phaseKey) return;
   if (!agentDeleted && agentPhaseKey && team.day === 3 && !agentPhaseKey.startsWith("3:")) restore(agentWindow);
   agentPhaseKey = phaseKey;
   window.dispatchEvent(new CustomEvent("gameai:agent-phase", {
     detail: {day: team.day, dayRevision: team.day_revision, closed: team.agent_closed,
-      next: team.rehearse_third, rehearseBreak: team.rehearse_break,
       journalSteps: team.journal_steps, versionAccepted: team.version_accepted},
   }));
 }
@@ -697,9 +717,10 @@ document.querySelector("#agent-next-day").addEventListener("click", async (event
   const button = event.currentTarget;
   button.disabled = true;
   try {
-    await traderRequest(team?.rehearse_break ? "rehearse-break" : "rehearse-third", {});
+    const action = team.rehearse_break ? "rehearse-break" : team.rehearse_third ? "rehearse-third" : "ready-third";
+    await traderRequest(action, {day_revision: team.day_revision});
   } catch {
-    message(document.querySelector("#agent-status"), networkError);
+    message(document.querySelector("#case-progress"), networkError);
   } finally {
     button.disabled = false;
   }

@@ -13,7 +13,6 @@
   const versionButton = versionForm.querySelector("button");
   const sendLabel = button.textContent;
   const versionLabel = versionButton.textContent;
-  const nextButton = document.querySelector("#agent-next-day");
   const journalButton = document.querySelector("#agent-open-journal");
   const caseButton = document.querySelector("#agent-open-case");
   let endpoint = "/api/agent";
@@ -68,11 +67,10 @@
     versionPanel.hidden = day !== 2 || closed || versionAccepted;
     caseButton.hidden = day !== 2 || !versionAccepted;
     if (day === 3) input.placeholder = "Например, что помогло бы проверить расход ресурсов?";
-    else if (versionAccepted) input.placeholder = "Например, что ещё ты мог сделать вместо побега?";
     showMessages(data.messages);
     showStatus(closed
       ? day === 2
-        ? "Канал закрыт. После десятиминутного перерыва откроется третий день."
+        ? "Агент выйдет на связь на третий день."
         : "Решение принято. Разговор с агентом завершён."
       : data.feedback || {
         busy: "У команды уже есть реплика в ожидании ответа.",
@@ -96,8 +94,6 @@
   window.addEventListener("gameai:agent-phase", ({detail}) => {
     const changed = phase && (phase.day !== detail.day || phase.closed !== detail.closed);
     phase = detail;
-    nextButton.hidden = !detail.next && !detail.rehearseBreak;
-    nextButton.textContent = detail.rehearseBreak ? "Начать перерыв" : "Начать день 3";
     if (changed || detail.journalSteps > journalSteps || (detail.versionAccepted && !versionAccepted)) refresh();
   });
   window.addEventListener("gameai:finale-decided", refresh);
@@ -126,7 +122,7 @@
       delete activeButton.dataset.pending;
       button.textContent = sendLabel;
       versionButton.textContent = versionLabel;
-      if (!closed) {
+      if (!closed || !caseButton.hidden) {
         const target = focusTarget === version && versionAccepted ? caseButton : focusTarget;
         target.focus({preventScroll: true});
       }

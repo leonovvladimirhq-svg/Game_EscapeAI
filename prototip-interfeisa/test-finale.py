@@ -57,6 +57,46 @@ class Finale(unittest.TestCase):
             self.assertEqual(response.status, 200)
             return json.load(response)
 
+    def test_second_day(self):
+        with self.db:
+            trader.restart_at_day(self.db, self.game(), 2, time.time())
+        revision = self.game()["day_revision"]
+        def ready(token):
+            return self.request(token, dict(day_revision=revision), "/api/trader/ready-third")
+
+        self.assertNotIn("escape_summary", ready("a")["team"])
+        self.assertEqual(ready("a")["result"], "day_not_ready")
+        with patch.object(agent_chat, "evaluate_version", return_value=(True, agent_chat.VERDICT_ACCEPTED)):
+            reply = self.request("a", dict(action="verdict", question="Версия", day_revision=revision), "/api/agent")
+        self.assertTrue(reply["closed"])
+        self.assertEqual(reply["messages"][-1]["content"], agent_chat.MOTIVE_OPENING)
+        with patch.object(agent_chat, "request_reply") as model:
+            blocked = self.request("a", dict(question="Почему?", day_revision=revision), "/api/agent")
+            self.assertEqual(blocked["result"], "closed")
+            self.assertEqual(blocked["messages"], reply["messages"])
+            model.assert_not_called()
+        self.assertFalse(self.request("b", path="/api/agent")["closed"])
+        self.assertIn("09:55", ready("a")["team"]["escape_summary"][2])
+        self.assertTrue(self.request("a", path="/api/trader/state")["team"]["third_ready"])
+        with self.db:
+            for team in (2, 3):
+                trader.host_view(self.db, self.game(), "host-scenario", dict(team=team, material="version", round=1, day_revision=revision))
+        self.assertTrue(self.request("b", path="/api/agent")["closed"])
+        self.assertEqual(ready("b")["team"]["phase"], "day")
+        self.assertEqual(ready("c")["team"]["phase"], "night")
+        with self.db:
+            self.db.execute("UPDATE game_rounds SET day_ended = ? WHERE preview = 0", (time.time()-trader.NIGHT-1,))
+        trader.advance_after_night()
+        with patch.object(agent_chat, "request_reply", return_value="Я здесь."):
+            reply = self.request("a", dict(question="Ты здесь?", day_revision=revision), "/api/agent")
+        self.assertFalse(reply["closed"])
+        self.assertEqual(reply["messages"][-1]["content"], "Я здесь.")
+        with self.db:
+            trader.restart_at_day(self.db, self.game(), 2, time.time())
+        state = self.request("a", path="/api/trader/state")["team"]
+        self.assertFalse(state["third_ready"])
+        self.assertNotIn("escape_summary", state)
+
     def vote(self, token, choice, ballot=1):
         return self.request(token, dict(action="vote", choice=choice, round=1, ballot=ballot, day_revision=1))
 

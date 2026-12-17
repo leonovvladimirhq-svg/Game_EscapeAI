@@ -80,7 +80,7 @@ function teamEntry(team, scenario) {
   }[team.phase];
   const details = [phase];
   if (scenario) {
-    if (team.version_accepted) details.push("Версия зачтена");
+    if (team.version_accepted) details.push(team.third_ready ? "Готовы к третьему дню" : "Версия зачтена");
     if (team.journal_steps) details.push(team.journal_steps >= 3 ? "Выборка открыта" : "Журнал открыт");
   }
   if (team.inventory.length) details.push(team.inventory.join(", "));
@@ -170,7 +170,7 @@ function render(updated) {
   const progress = byId("host-progress");
   progress.hidden = state.day !== 2;
   const playing = state.teams.filter((team) => team.phase !== "setup");
-  progress.textContent = `Версии зачтены у ${playing.filter((team) => team.version_accepted).length} из ${playing.length} команд.`;
+  progress.textContent = `Версии зачтены у ${playing.filter((team) => team.version_accepted).length} из ${playing.length} команд. Готовы к переходу — ${playing.filter((team) => team.third_ready).length}.`;
   document.title = state.pending.length ? `(${state.pending.length}) Панель ведущего — Побег ИИ` : "Панель ведущего — Побег ИИ";
 
   const nextSignature = JSON.stringify([state.round, scenario, state.pending, state.teams, state.finale]);
