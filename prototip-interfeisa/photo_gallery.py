@@ -18,15 +18,13 @@ ASSETS = {
 
 
 def image(number, item):
-    return (
-        f'<a class="gallery-image" href="/photos/{number:02}.webp" target="_blank" rel="noopener">'
-        f'<img src="/photos/{number:02}.webp" width="{item["width"]}" height="{item["height"]}" '
-        f'alt="{escape(item["alt"])}" loading="lazy" decoding="async">'
-        f'<span class="sr-only">Увеличить кадр №{number}</span></a>'
-    )
+    return (f'<div class="gallery-image"><img src="/photos/{number:02}.webp" width="{item["width"]}" '
+            f'height="{item["height"]}" alt="{escape(item["alt"])}" draggable="false" loading="lazy"></div>')
 
 
 def credits(item):
+    if not item["source"]:
+        return escape(item["credit"])
     source = f'<a target="_blank" rel="noopener" href="{escape(item["source"])}">Оригинал</a>'
     license_name = escape(item["license"])
     license_url = item.get("license_url")
@@ -39,7 +37,7 @@ def render(query, preview, state, round_number, day_revision, status, standings,
     suffix = f"?preview={preview}" if preview else ""
     gallery_url = f"/messenger/gallery{suffix}"
     evidence_url = f"/messenger/evidence{suffix}"
-    if query.get("credits") == ["1"]:
+    if revealed and query.get("credits") == ["1"]:
         rows = "".join(
             f'<li><strong>№{number}. {escape(item["title"])}</strong><p>{credits(item)}</p></li>'
             for number, item in FRAMES.items()
@@ -56,7 +54,7 @@ def render(query, preview, state, round_number, day_revision, status, standings,
             2:"Джон Янг подпрыгнул для снимка. Сравните с кадром № 9. У какого снимка есть запись в архиве миссии?",
             6:"Сравните со стилизацией № 3. По одному только зерну снимка определить его возраст трудно.",
             12:"Пожар настоящий. Сравните с № 14. Доказывает ли этот снимок, что горела вывеска?",
-            16:"Франциск ловит флаг. Необычный момент удалось поймать фотографу. Сравните с № 7.",
+            10:"Линзовидные облака могут напоминать летающую тарелку. Посмотрите, где фотограф сделал снимок.",
         }
         for n,item in FRAMES.items():
             case = item.get("case",{})
@@ -85,8 +83,7 @@ def render(query, preview, state, round_number, day_revision, status, standings,
         else:
             cards.append(f'<article class="gallery-card">{frame_image}<p>Кадр №{number}{picked}</p></article>')
     grid = f'<div class="gallery-grid">{"".join(cards)}</div>'
-    credits_url = f"{gallery_url}{'&amp;' if preview else '?'}credits=1"
-    navigation = f'<p><a href="{evidence_url}">К уликам</a> · <a href="{credits_url}">Источники и права</a></p>'
+    navigation = f'<p><a href="{evidence_url}">К уликам</a></p>'
     if state.disputed:
         if state.voted or not state.eligible:
             return (f'{navigation}<p data-waiting-for-votes>Спорные кадры. Ждём итогов дополнительного тура. '

@@ -62,7 +62,7 @@
   }
 
   contact.addEventListener("click", () => document.querySelector('[data-launch="agent"]').click());
-  window.addEventListener("gameai:agent-ready", () => {
+  window.addEventListener("gameai:journal-progress", () => {
     journal.closest(".window").classList.add("has-action-journal");
     journal.hidden = false;
   }, {once: true});

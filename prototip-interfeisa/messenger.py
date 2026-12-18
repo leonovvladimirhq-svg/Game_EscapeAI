@@ -133,7 +133,6 @@ def results_html(state, kind):
           <h2 id="results-title">{title}</h2>
           <table><thead><tr><th>{heading}</th><th>Голоса команд</th><th>Доля команд</th></tr></thead>
             <tbody>{"".join(rows)}</tbody></table>
-          <p><small>{"При равенстве голосов посты упорядочены по номеру." if posts else "Доли указаны по основному голосованию. Если от ничьей зависит открытие канала, проводится дополнительный тур."}</small></p>
         </section>
     """
 

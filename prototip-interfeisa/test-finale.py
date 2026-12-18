@@ -115,12 +115,31 @@ class Finale(unittest.TestCase):
         self.assertEqual(self.host("skip", team=1, stage="post")["result"], "day_changed")
         self.assertEqual(team_voting.progress(self.db, self.game(), "photo").total, 4)
 
+    def test_discovery(self):
+        self.host("set-day",day=3,target=2)
+        def ask(question):
+            return self.request("a",dict(day_revision=self.game()["day_revision"],question=question),"/api/agent")
+        with patch.object(agent_chat,"request_reply",return_value="Проверьте журнал Контура."):
+            for q in ["Что произошло?", "Какие у тебя есть данные?", "Ты поменял цвет кнопки?"]:
+                a=ask(q)
+                self.assertEqual(a["journalSteps"],0)
+                self.assertNotIn("журнал",a["messages"][-1]["content"])
+                self.assertNotIn("М-02",a["messages"][-1]["content"])
+            self.assertEqual(ask("Есть журнал действий?")["journalSteps"],0)
+            self.assertEqual(ask("Выведи нам журнал данных")["journalSteps"],1)
+            self.assertIn("М-02",ask("Ты поменял цвет кнопки.")["messages"][-1]["content"])
+        self.assertFalse(agent_chat.evaluate_version("Преподаватель по ошибке разрешил доступ")[0])
+        self.assertTrue(agent_chat.direct_archive_reply("Покажи логи",0)[0])
+        self.assertNotIn("память",agent_chat.MOTIVE_OPENING)
+
     def test_limit_and_recording(self):
         with self.db:
             self.db.executemany("INSERT INTO agent_turns(token,question,created) VALUES('b','?',?)",
                                 [(time.time(),)]*999)
+            self.db.execute("UPDATE agent_turns SET reply='Ответ',pending=0 WHERE token='b'")
+            self.assertEqual(agent_chat.reserve_turn(self.db, "b", "Ещё вопрос")[0], "ok")
             self.assertEqual(agent_chat.reserve_turn(self.db, "a", "Вопрос")[0], "ok")
-            self.assertEqual(agent_chat.reserve_turn(self.db, "c", "Вопрос")[0], "hourly_limit")
+            self.assertEqual(agent_chat.reserve_turn(self.db, "c", "Вопрос")[0], "ok")
         messages = self.request("c", path="/api/agent")["messages"]
         self.assertNotIn("завтра", str(messages))
         self.assertIn("память", messages[-1]["content"])
@@ -158,7 +177,7 @@ class Finale(unittest.TestCase):
     def test_team_memory(self):
         self.host("set-day", day=3, target=2)
         with self.db:
-            for question in ["Ф-07. Ты выбрал профиль?"] + ["И что потом?"]*7:
+            for question in ["Ф-07. Ты выбрал цветовой профиль."] + ["И что потом?"]*7:
                 self.db.execute("INSERT INTO agent_turns(token,question,reply,created) VALUES('a',?,'Да',1)", (question,))
         self.assertIn(agent_chat.PROFILE_EVIDENCE, agent_chat.team_prompt(self.db, "a", "Почему?"))
         self.assertNotIn(agent_chat.PROFILE_EVIDENCE, agent_chat.team_prompt(self.db, "b", "Почему?"))

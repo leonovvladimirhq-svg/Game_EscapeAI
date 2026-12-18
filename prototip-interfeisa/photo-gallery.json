@@ -1,14 +1,14 @@
 [
   {
     "id": 1,
-    "title": "Франциск на площади Святого Петра",
-    "alt": "Человек в белом одеянии на фоне фасада и толпы.",
-    "width": 800,
-    "height": 1200,
-    "source": "https://commons.wikimedia.org/wiki/File:Pope_Francis_Vatican_05_2018_0304.jpg",
-    "credit": "Mariordo (Mario Roberto Durán Ortiz)",
+    "title": "Кот в парке Мэйдзё",
+    "alt": "Кот сидит в парке.",
+    "width": 1200,
+    "height": 900,
+    "source": "https://commons.wikimedia.org/wiki/File:Cat_sitting_with_beautiful_posture.jpg",
+    "credit": "KKPCW · 2020",
     "license": "CC BY-SA 4.0",
-    "license_url": "https://creativecommons.org/licenses/by-sa/4.0"
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0/"
   },
   {
     "id": 2,
@@ -69,17 +69,16 @@
   },
   {
     "id": 7,
-    "title": "Папа Франциск в белом пуховике",
-    "alt": "Мужчина в белом пуховике и очках.",
-    "width": 980,
-    "height": 1200,
-    "source": "https://commons.wikimedia.org/wiki/File:Pope_Francis_in_puffy_winter_jacket.jpg",
-    "credit": "Pablo Xavier / Midjourney",
-    "license": "Общественное достояние (отметка PD-AI на Commons)",
+    "title": "Пассажир автобуса",
+    "alt": "Капибара на синем сиденье автобуса.",
+    "width": 1200,
+    "height": 800,
+    "source": "",
+    "credit": "Создано для игры с помощью OpenAI",
+    "license": "Генерация",
     "case": {
-      "level": "сложный",
-      "url": "https://fullfact.org/news/puffer-coat-pope-ai-generated/",
-      "note": "В марте 2023 года кадр разошёлся как фотография папы Франциска. Фактчекеры нашли раннюю публикацию в сообществе Midjourney. Реальный человек и знакомая манера съёмки помогли изображению выглядеть правдоподобно."
+      "level": "средний",
+      "note": "Капибару поместили в салон автобуса по текстовому запросу. Странный сюжет сам по себе ещё ничего не доказывает."
     }
   },
   {
@@ -110,14 +109,13 @@
   },
   {
     "id": 10,
-    "title": "Бенедикт XVI в зимней накидке",
-    "alt": "Человек в красно-золотом одеянии на церемонии.",
-    "width": 859,
-    "height": 600,
-    "source": "https://commons.wikimedia.org/wiki/File:Beno%C3%AEt_xvi_manteau.jpg",
-    "credit": "Mangouste35",
-    "license": "CC BY-SA 3.0",
-    "license_url": "https://creativecommons.org/licenses/by-sa/3.0"
+    "title": "Линзовидное облако над Боулдером",
+    "alt": "Гладкое облако над горами.",
+    "width": 1200,
+    "height": 900,
+    "source": "https://commons.wikimedia.org/wiki/File:Lenticular_cloud.jpg",
+    "credit": "Loren · 2007",
+    "license": "Общественное достояние"
   },
   {
     "id": 11,
@@ -199,18 +197,16 @@
   },
   {
     "id": 18,
-    "title": "Портрет мужчины",
-    "alt": "Мужчина с короткими тёмными волосами и лёгкой улыбкой на размытом фоне.",
-    "width": 654,
-    "height": 652,
-    "source": "https://commons.wikimedia.org/wiki/File:This_person_doesn%27t_exist_Imagined_by_a_GAN_(generative_adversarial_network)_StyleGAN2_(Dec_2019).jpg",
-    "credit": "Datasciencearabic1 / StyleGAN2",
-    "license": "CC BY-SA 4.0",
-    "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "title": "Кот на подоконнике",
+    "alt": "Полосатый кот у окна.",
+    "width": 1200,
+    "height": 900,
+    "source": "",
+    "credit": "Создано для игры с помощью OpenAI",
+    "license": "Генерация",
     "case": {
       "level": "средний",
-      "note": "Освещение и выражение лица похожи на обычный портрет. В карточке файла автор указал StyleGAN2. В исследовании Найтингейл и Фарида участники с трудом отличали лица, созданные этой моделью, от фотографий.",
-      "research": "https://doi.org/10.1073/pnas.2120481119"
+      "note": "Обычная домашняя сцена тоже может быть синтетической. Сравните с фотографией № 1. Как проверить автора?"
     }
   },
   {

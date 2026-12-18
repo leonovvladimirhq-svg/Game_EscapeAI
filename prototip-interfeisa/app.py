@@ -133,7 +133,7 @@ WINDOWS = (
               <form class="agent-form" id="version-form">
                 <label for="escape-version">Что произошло? Расскажите своими словами</label>
                 <textarea id="escape-version" rows="4" maxlength="1600"
-                  placeholder="Вспомните, почему преподаватель ошибся или как агент получил возможность выйти." required></textarea>
+                  placeholder="Что сделал агент и почему преподаватель ошибся?" required></textarea>
                 <p>Достаточно одного-двух предложений.</p>
                 <button type="submit">Отправить объяснение</button>
               </form>

@@ -714,7 +714,8 @@ function syncAgentWindow() {
   }
   const summary = team.escape_summary;
   const report = document.querySelector("#escape-report");
-  if (summary && report.hidden) {
+  if (summary && (report.hidden || report.dataset.day !== String(team.day))) {
+    report.dataset.day = String(team.day);
     document.querySelector("#escape-facts").replaceChildren(...summary.slice(0, 3).map(text => {
       const paragraph = document.createElement("p");
       paragraph.textContent = text;
@@ -874,7 +875,7 @@ function updateHelp() {
   const hint = team.phase === "night" ? "Откройте магазин. Покупки появятся в инвентаре. Следующий день начнётся автоматически." :
     team.day === 1 ? "Мессенджер → Расследование. Выберите пять постов и отправьте ответ. После итогов перейдите к фотографиям. Если откроется закрытый канал, прочитайте журнал и отметьте готовность." :
     team.day === 2 ? team.version_accepted ? "Сверьте выводы в листе дела и отметьте готовность к третьему дню." :
-    !team.journal_steps ? "Спросите агента, какие записи помогут проверить его рассказ. Уточните у преподавателя время события." :
+    !team.journal_steps ? "Поговорите с агентом. Что могло бы подтвердить его слова?" :
     team.journal_steps < 3 ? "Уточните у агента границы эпизода и обсудите, как получить копию без личных данных." :
     "В журнале ищите время и номера запросов. Нажмите метку утраченного фрагмента. Сравните записи с показаниями и представьте версию в журнале." :
     team.agent_departed || team.agent_deleted ? "Вернитесь в лабораторию и прочитайте письма. Обсудите последствия решения." :
@@ -924,13 +925,11 @@ function updateDossier() {
     const grid = add("div","");
     grid.className = "dossier-photos";
     for (const n of d.photos) {
-      const link = add("a","№"+n,grid);
-      link.href = "/photos/"+String(n).padStart(2,"0")+".webp";
-      link.target = "_blank";
-      link.rel = "noopener";
-      const img = add("img","",link);
-      img.src = link.href;
-      img.alt = "Увеличить кадр";
+      const tile = add("div","№"+n,grid);
+      const img = add("img","",tile);
+      img.src = "/photos/"+String(n).padStart(2,"0")+".webp";
+      img.draggable = false;
+      img.alt = "Кадр №"+n;
     }
   }
   if (d.photos.length || d.sources) open(d.sources ? "Разбор всех 20 кадров и источники" : "Фотогалерея","messenger","gallery");

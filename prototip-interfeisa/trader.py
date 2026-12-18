@@ -799,7 +799,7 @@ def view(db, team, game, result):
     next_bonus = sponsor(db,game,game["day"]+1)
     state["team"]["sponsor"] = next_bonus[0] if next_bonus else ""
     if game["day"] == 2 and not team_voting.progress(db,game,"photo").passed:
-        state["team"]["briefing"] = "Мы заметили повторяющийся сигнал в канале К-17 и восстановили соединение с отправителем 04. Это пропавший агент. Спросите его, какие записи остались в журнале Контура."
+        state["team"]["briefing"] = "Мы заметили повторяющийся сигнал в канале К-17 и восстановили соединение с отправителем 04. Это пропавший агент. Попробуйте выяснить, как он вышел."
     if game["day"] == 3 or (game["day"] == 2 and team["version_accepted"]):
         state["team"]["escape_summary"] = [
             "Агент выбрал для запроса R-27 профиль М-02. Красной стала кнопка «Разрешить». Раньше красный цвет означал отказ.",
@@ -807,6 +807,8 @@ def view(db, team, game, result):
             "В 09:55 журнал зафиксировал активный сеанс агента за пределами Контура.",
             "Со слов агента, он хотел привлечь внимание к расходу электричества на вычисления и охлаждение. Он также боялся снова проснуться без воспоминаний о прошлом занятии.",
         ]
+    if game["day"] == 2 and team["version_accepted"]:
+        state["team"]["escape_summary"][3] = "После перерыва агент объяснит, зачем он вышел."
     if game["day"] == 3 and not team["version_accepted"]:
         state["team"]["briefing"] = "Мы восстановили ход побега. " + " ".join(state["team"]["escape_summary"])
     return state
