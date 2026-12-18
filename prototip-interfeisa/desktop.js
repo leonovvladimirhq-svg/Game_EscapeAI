@@ -952,6 +952,22 @@ function updateDossier() {
     add("p","Преподаватель хотел отказать. Сравните подпись с привычным значением красного цвета.",file);
   }
   open("Лист дела и заметки","notes");
+  const codes = add("div","");
+  codes.className = "dossier-codes";
+  for (const [label, url] of [
+    ["Наш курс", "/qr-kurs.png"],
+    ["Наш партнёр · школа СМИТАП", "/qr-smitap.png"],
+  ]) {
+    const link = add("a","",codes);
+    link.href = url;
+    link.target = "_blank";
+    link.rel = "noopener";
+    add("strong",label,link);
+    const img = add("img","",link);
+    img.src = url;
+    img.alt = "QR-код · " + label;
+    add("span","Увеличить QR-код ↗",link);
+  }
   if (team.day < 3) return;
   add("h3","03 / Решение");
   add("p",team.escape_summary[3]);

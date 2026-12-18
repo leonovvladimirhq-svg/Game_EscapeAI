@@ -19,6 +19,8 @@ import trader
 
 ROOT = Path(__file__).resolve().parent
 ASSETS = {
+    "/qr-kurs.png": ("qr-kurs.png", "image/png"),
+    "/qr-smitap.png": ("qr-smitap.png", "image/png"),
     "/release.js": ("release.js", "text/javascript"),
     "/removal.js": ("removal.js", "text/javascript"),
     "/release.css": ("release.css", "text/css"),
