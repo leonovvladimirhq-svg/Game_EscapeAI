@@ -238,7 +238,10 @@ class Finale(unittest.TestCase):
             self.assertEqual(act("buy",product)["result"],"bought")
             self.assertEqual(act("use",product)["result"],"requested")
             self.assertEqual(self.host("approve",team=1,product=product)["result"],"opened")
-            self.assertTrue(act("item",product)["item"]["sections"])
+            sections = act("item",product)["item"]["sections"]
+            self.assertTrue(sections)
+            if product == 4:
+                self.assertIn(sections[0]["image"],app.ASSETS)
         self.assertEqual(act("item",6)["team"]["balance"],0)
 
     def test_host_retry(self):
@@ -470,7 +473,10 @@ class Finale(unittest.TestCase):
             self.assertNotIn("epilogue", final)
             self.task(token, final, "continue", "try_again")
             letter = self.task(token, final, "epilogue")
-            self.assertEqual(self.request(token)["epilogue"][0], "Письмо лаборатории")
+            mail = self.request(token)["epilogue"]
+            self.assertEqual(mail[0], "Письмо лаборатории")
+            self.assertIn("Через месяц",mail[1])
+            self.assertIn("На следующий урок",mail[2])
             self.assertNotIn("epilogue", self.task(token, letter, "continue"))
             self.assertIn("journal.log", final["task"]["archive"])
             self.assertFalse(final["task"]["files"])

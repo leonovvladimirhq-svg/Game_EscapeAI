@@ -19,6 +19,7 @@ import trader
 
 ROOT = Path(__file__).resolve().parent
 ASSETS = {
+    "/kot-v-ochkah.webp": ("kot-v-ochkah.webp", "image/webp"),
     "/qr-kurs.png": ("qr-kurs.png", "image/png"),
     "/qr-smitap.png": ("qr-smitap.png", "image/png"),
     "/release.js": ("release.js", "text/javascript"),
@@ -378,6 +379,10 @@ def render_desktop():
           <small>ЭПИЛОГ  /  ВХОДЯЩЕЕ ПИСЬМО</small>
           <h2 id="mail-title"></h2>
           <p id="mail-body"></p>
+          <details id="mail-file" hidden>
+            <summary>Вложение · На следующий урок.txt</summary>
+            <p></p>
+          </details>
           <button type="button" id="mail-next"></button>
         </dialog>
         <dialog class="finale-dialog" id="finale-dialog" aria-labelledby="finale-title">

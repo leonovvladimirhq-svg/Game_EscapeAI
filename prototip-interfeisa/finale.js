@@ -71,7 +71,10 @@
       mail.close();
       return;
     }
-    const [title, body] = state.epilogue;
+    const [title, body, attachment] = state.epilogue;
+    const file = document.querySelector("#mail-file");
+    file.hidden = !attachment;
+    file.querySelector("p").textContent = attachment || "";
     document.querySelector("#mail-title").textContent = title;
     document.querySelector("#mail-body").textContent = body;
     mailNext.textContent = state.task.epilogue ? "Завершить" : "Продолжить";

@@ -542,7 +542,14 @@ async function openInventoryItem(item) {
         title.textContent = section.title;
         text.textContent = section.text;
         group.append(title, text);
-        if (item.product === 5 && "speechSynthesis" in window && window.SpeechSynthesisUtterance) {
+        if (section.image) {
+          const picture = document.createElement("img");
+          picture.src = section.image;
+          picture.alt = "Кот в очках и шляпе ловит лапой точку света";
+          picture.style.width = "100%";
+          group.append(picture);
+        }
+        if (item.product === 5 && section === state.item.sections[0] && "speechSynthesis" in window && window.SpeechSynthesisUtterance) {
           const play = document.createElement("button");
           play.type = "button";
           play.textContent = "Озвучить расшифровку";

@@ -20,3 +20,7 @@
 #epilogue h2 { margin: .8rem 0 1rem; }
 #mail-body { white-space: pre-line; }
 #mail-next { color: var(--mint); background: #133b38; border: 1px solid var(--mint); padding: .65rem 1.2rem; border-radius: .5rem; }
+
+#mail-file { border:1px solid var(--mint); border-radius:8px; padding:.75rem; margin:1rem 0; }
+#mail-file summary { cursor:pointer; color:var(--mint); }
+#mail-file p { white-space:pre-line; }
